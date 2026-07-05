@@ -49,6 +49,7 @@ export async function createProject(data: any) {
       }
     });
     revalidatePath("/projeler");
+    revalidatePath("/");
     return { success: true, project };
   } catch (error) {
     console.error("Error creating project:", error);
@@ -82,6 +83,7 @@ export async function updateProject(id: string, data: any) {
       }
     });
     revalidatePath("/projeler");
+    revalidatePath("/");
     return { success: true, project };
   } catch (error) {
     console.error("Error updating project:", error);
@@ -131,6 +133,7 @@ export async function deleteProject(id: string) {
     });
 
     revalidatePath("/projeler");
+    revalidatePath("/");
     return { success: true };
   } catch (error: any) {
     console.error("Error deleting project:", error);

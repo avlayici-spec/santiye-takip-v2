@@ -144,6 +144,7 @@ export async function collectPayment(installmentId: string, accountId?: string) 
     
     revalidatePath("/satislar");
     revalidatePath("/finans");
+    revalidatePath("/");
     return { success: true };
   } catch (error) {
     console.error("Error collecting payment:", error);
@@ -238,6 +239,7 @@ export async function createSale(data: any) {
     revalidatePath("/satislar");
     revalidatePath("/projeler");
     revalidatePath("/finans");
+    revalidatePath("/");
     return { success: true };
   } catch (error) {
     console.error("Error creating sale:", error);
@@ -299,6 +301,7 @@ export async function updatePaymentPlanAccount(installmentId: string, accountId:
 
     revalidatePath("/satislar");
     revalidatePath("/finans");
+    revalidatePath("/");
     return { success: true };
   } catch (error) {
     console.error("Error updating payment plan account:", error);

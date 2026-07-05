@@ -102,6 +102,7 @@ export async function createAccount(data: {
     }
 
     revalidatePath("/finans");
+    revalidatePath("/");
     return { success: true, account };
   } catch (error: any) {
     console.error("Error creating account:", error);
@@ -131,6 +132,7 @@ export async function updateAccount(id: string, data: {
       }
     });
     revalidatePath("/finans");
+    revalidatePath("/");
     return { success: true, account };
   } catch (error) {
     console.error("Error updating account:", error);
@@ -152,6 +154,7 @@ export async function deleteAccount(id: string) {
         data: { isActive: false }
       });
       revalidatePath("/finans");
+      revalidatePath("/");
       return { success: true, message: "Hesapta geçmiş işlemler bulunduğu için pasif duruma alındı." };
     } else {
       // İşlem yoksa tamamen sil
@@ -159,6 +162,7 @@ export async function deleteAccount(id: string) {
         where: { id }
       });
       revalidatePath("/finans");
+      revalidatePath("/");
       return { success: true, message: "Hesap tamamen silindi." };
     }
   } catch (error) {
@@ -288,6 +292,7 @@ export async function createManualTransaction(data: {
     });
 
     revalidatePath("/finans");
+    revalidatePath("/");
     return { success: true };
   } catch (error: any) {
     console.error("Error creating manual transaction:", error);
@@ -367,6 +372,7 @@ export async function transferMoney(data: {
     });
 
     revalidatePath("/finans");
+    revalidatePath("/");
     return { success: true };
   } catch (error: any) {
     console.error("Error transferring money:", error);

@@ -137,6 +137,7 @@ export async function createExpense(data: any) {
     revalidatePath("/analiz");
     revalidatePath("/ofis");
     revalidatePath("/finans");
+    revalidatePath("/");
     return { success: true, expense: result };
   } catch (error) {
     console.error("Error creating expense:", error);
@@ -243,6 +244,7 @@ export async function updateExpense(id: string, data: any) {
     revalidatePath("/analiz");
     revalidatePath("/ofis");
     revalidatePath("/finans");
+    revalidatePath("/");
     return { success: true, expense: {
       ...result,
       projectName: result.project?.name || result.site?.name || "Bilinmeyen Şantiye",
@@ -283,6 +285,7 @@ export async function deleteExpense(id: string) {
     revalidatePath("/analiz");
     revalidatePath("/ofis");
     revalidatePath("/finans");
+    revalidatePath("/");
     return { success: true };
   } catch (error) {
     console.error("Error deleting expense:", error);

@@ -156,6 +156,7 @@ export async function createPayment(data: any) {
     revalidatePath("/taseron");
     revalidatePath("/giderler");
     revalidatePath("/projeler");
+    revalidatePath("/");
     return { success: true, payment };
   } catch (error) {
     console.error("Error creating payment:", error);
@@ -175,6 +176,7 @@ export async function deletePayment(id: string) {
 
     revalidatePath("/taseron");
     revalidatePath("/projeler");
+    revalidatePath("/");
     return { success: true };
   } catch (error) {
     console.error("Error deleting payment:", error);
@@ -194,6 +196,7 @@ export async function approvePayment(id: string) {
 
     revalidatePath("/taseron");
     revalidatePath("/projeler");
+    revalidatePath("/");
     return { success: true };
   } catch (error) {
     console.error("Error approving payment:", error);
