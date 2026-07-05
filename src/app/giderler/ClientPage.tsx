@@ -17,6 +17,7 @@ import {
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { ExpenseForm } from "@/components/expenses/ExpenseForm";
 import { createExpense, updateExpense, deleteExpense } from "@/app/actions/expense";
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
 export default function ClientPage({ 
   initialExpenses, 
@@ -34,6 +35,15 @@ export default function ClientPage({
   const [expenses, setExpenses] = useState<any[]>(initialExpenses);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<any>(null);
+
+  useKeyboardShortcuts({
+    onNew: () => {
+      if (!isFormOpen) {
+        setEditingExpense(null);
+        setIsFormOpen(true);
+      }
+    }
+  });
   
   // Filtreleme Durumları
   const [selectedSiteId, setSelectedSiteId] = useState<string>("ALL");
@@ -139,10 +149,12 @@ export default function ClientPage({
         </div>
         <button 
           onClick={() => { setEditingExpense(null); setIsFormOpen(true); }}
-          className="bg-slate-900 text-white px-5 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-slate-800 transition-all shadow-lg shadow-slate-900/10 active:scale-95 w-fit"
+          className="bg-slate-900 text-white px-5 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-slate-800 transition-all shadow-lg shadow-slate-900/10 active:scale-95 w-fit group"
+          title="F1 tuşuna basarak da hızlıca açabilirsiniz"
         >
           <Plus size={20} />
           <span>Yeni Gider Ekle</span>
+          <kbd className="ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-slate-800 text-slate-300 rounded border border-slate-700 group-hover:bg-slate-700">F1</kbd>
         </button>
       </div>
 

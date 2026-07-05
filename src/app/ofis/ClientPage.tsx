@@ -23,6 +23,7 @@ import { PersonnelForm } from "@/components/office/PersonnelForm";
 import { OfficeExpenseForm } from "@/components/office/OfficeExpenseForm";
 import { createStaff, updateStaff, deleteStaff, bulkGenerateAccruals } from "@/app/actions/staff";
 import { createExpense, updateExpense, deleteExpense } from "@/app/actions/expense";
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
 export default function ClientPage({
   initialPersonnel,
@@ -65,6 +66,20 @@ export default function ClientPage({
 
   const [isExpenseFormOpen, setIsExpenseFormOpen] = useState(false);
   const [subTabs, setSubTabs] = useState<Record<string, "SUMMARY" | "LEDGER">>({});
+
+  useKeyboardShortcuts({
+    onNew: () => {
+      if (!isPersonnelFormOpen && !isExpenseFormOpen) {
+        if (activeTab === "PERSONNEL") {
+          setEditingPersonnel(null);
+          setIsPersonnelFormOpen(true);
+        } else {
+          setEditingExpense(null);
+          setIsExpenseFormOpen(true);
+        }
+      }
+    }
+  });
 
   const [selectedAccrualPeriod, setSelectedAccrualPeriod] = useState(() => {
     const today = new Date();
@@ -274,17 +289,25 @@ export default function ClientPage({
         <div className="flex gap-3">
           <button 
             onClick={() => { setEditingPersonnel(null); setIsPersonnelFormOpen(true); }}
-            className="bg-blue-600 text-white px-5 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/20 active:scale-95"
+            className="bg-blue-600 text-white px-5 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-blue-700 transition-all shadow-lg shadow-blue-600/20 active:scale-95 group"
+            title="F1 tuşuna basarak da hızlıca ekleyebilirsiniz"
           >
             <Plus size={18} />
-            Personel Ekle
+            <span>Personel Ekle</span>
+            {activeTab === "PERSONNEL" && (
+              <kbd className="ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-blue-800 text-blue-200 rounded border border-blue-500 group-hover:bg-blue-900">F1</kbd>
+            )}
           </button>
           <button 
             onClick={() => { setEditingExpense(null); setIsExpenseFormOpen(true); }}
-            className="bg-red-600 text-white px-5 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-red-700 transition-all shadow-lg shadow-red-600/20 active:scale-95"
+            className="bg-red-600 text-white px-5 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-red-700 transition-all shadow-lg shadow-red-600/20 active:scale-95 group"
+            title="F1 tuşuna basarak da hızlıca işleyebilirsiniz"
           >
             <Plus size={18} />
-            Ofis Gideri İşle
+            <span>Ofis Gideri İşle</span>
+            {activeTab !== "PERSONNEL" && (
+              <kbd className="ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-red-800 text-red-200 rounded border border-red-500 group-hover:bg-red-900">F1</kbd>
+            )}
           </button>
         </div>
       </div>

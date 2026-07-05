@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { X, Save, User, MapPin, Briefcase, Banknote } from "lucide-react";
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
 export function PersonnelForm({ personnel, onClose, onSave }: { 
   personnel?: any, 
@@ -33,14 +34,23 @@ export function PersonnelForm({ personnel, onClose, onSave }: {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave({
+    const submissionData = {
       ...formData,
       salary: parseFloat(formData.baseSalary) || 0,
       insurancePremium: parseFloat(formData.insurancePremium) || 0,
       startDate: formData.startDate,
       endDate: formData.endDate || ""
-    });
+    };
+    onSave(submissionData);
   };
+
+  useKeyboardShortcuts({
+    onSave: () => {
+      const form = document.getElementById("personnel-form") as HTMLFormElement;
+      if (form) form.requestSubmit();
+    },
+    onClose
+  });
 
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
@@ -55,7 +65,7 @@ export function PersonnelForm({ personnel, onClose, onSave }: {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-8">
+        <form id="personnel-form" onSubmit={handleSubmit} className="p-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             
             <div className="space-y-2 text-slate-400 font-bold text-[10px] uppercase tracking-widest md:col-span-2">
@@ -159,16 +169,20 @@ export function PersonnelForm({ personnel, onClose, onSave }: {
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-6 py-3 rounded-xl bg-white border border-slate-200 font-bold text-slate-600 hover:bg-slate-50 transition-colors shadow-sm"
+              className="flex-1 px-6 py-3 rounded-xl bg-white border border-slate-200 font-bold text-slate-600 hover:bg-slate-50 transition-colors shadow-sm flex items-center justify-center gap-1.5 group"
+              title="ESC tuşuna basarak da kapatabilirsiniz"
             >
-              Vazgeç
+              <span>Vazgeç</span>
+              <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100 text-slate-500 rounded border border-slate-300 group-hover:bg-slate-200">ESC</kbd>
             </button>
             <button
               type="submit"
-              className="flex-1 bg-blue-600 text-white px-6 py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-blue-700 transition-colors shadow-lg shadow-blue-600/20"
+              className="flex-1 bg-blue-600 text-white px-6 py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-blue-700 transition-colors shadow-lg shadow-blue-600/20 group"
+              title="F2 tuşuna basarak da kaydedebilirsiniz"
             >
               <Save size={18} />
-              Kaydet
+              <span>Kaydet</span>
+              <kbd className="ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-blue-800 text-blue-200 rounded border border-blue-500 group-hover:bg-blue-900">F2</kbd>
             </button>
           </div>
         </form>

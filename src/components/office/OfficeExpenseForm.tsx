@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { X, Save, Receipt, Calendar, Info } from "lucide-react";
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
 export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expense, accounts = [] }: { 
   categories: any[],
@@ -105,6 +106,13 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
   const activeSubCategoryObj = activeCategoryObj?.subCategories.find((s:any) => s.id === formData.subCategoryId);
   const isPayroll = activeSubCategoryObj?.name.includes("Maaş") || activeSubCategoryObj?.name.includes("SGK") || activeSubCategoryObj?.name.includes("Personel");
 
+  useKeyboardShortcuts({
+    onSave: () => {
+      const form = document.getElementById("office-expense-form") as HTMLFormElement;
+      if (form) form.requestSubmit();
+    },
+    onClose
+  });
 
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -119,7 +127,7 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-8 space-y-6">
+        <form id="office-expense-form" onSubmit={handleSubmit} className="p-8 space-y-6">
           
           <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 flex gap-3 text-sm text-blue-800">
             <Info size={20} className="shrink-0 text-blue-600" />
@@ -285,16 +293,20 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-6 py-3 rounded-xl border border-slate-200 font-bold text-slate-600 hover:bg-slate-50 transition-colors"
+              className="flex-1 px-6 py-3 rounded-xl border border-slate-200 font-bold text-slate-600 hover:bg-slate-50 transition-colors flex items-center justify-center gap-1.5 group"
+              title="ESC tuşuna basarak da kapatabilirsiniz"
             >
-              İptal
+              <span>İptal</span>
+              <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100 text-slate-500 rounded border border-slate-300 group-hover:bg-slate-200">ESC</kbd>
             </button>
             <button
               type="submit"
-              className="flex-1 bg-red-600 text-white px-6 py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-red-700 transition-colors shadow-lg shadow-red-600/20"
+              className="flex-1 bg-red-600 text-white px-6 py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-red-700 transition-colors shadow-lg shadow-red-600/20 group"
+              title="F2 tuşuna basarak da kaydedebilirsiniz"
             >
               <Save size={18} />
-              Kaydet ve Dağıt
+              <span>Kaydet ve Dağıt</span>
+              <kbd className="ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-red-800 text-red-200 rounded border border-red-500 group-hover:bg-red-900">F2</kbd>
             </button>
           </div>
         </form>
