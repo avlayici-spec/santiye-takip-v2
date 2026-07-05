@@ -48,6 +48,23 @@ export async function createProject(data: any) {
         partnerShare: data.partnerShare !== undefined ? parseFloat(data.partnerShare) : 0,
       }
     });
+
+    if (data.isJointVenture && data.partnerName && data.partnerName.trim() !== "" && data.partnerName !== "Ortak Firma") {
+      const existingAcc = await prisma.account.findFirst({ where: { type: "ORTAK", name: data.partnerName } });
+      if (!existingAcc) {
+        const genericOrtakAcc = await prisma.account.findFirst({ where: { type: "ORTAK", name: "Ortak Firma" } });
+        if (genericOrtakAcc) {
+          await prisma.account.update({ where: { id: genericOrtakAcc.id }, data: { name: data.partnerName } });
+        } else {
+          await prisma.account.create({
+            data: { name: data.partnerName, type: "ORTAK", currency: "TL", initialBalance: 0, currentBalance: 0 }
+          });
+        }
+      }
+    }
+
+    revalidatePath("/finans");
+    revalidatePath("/giderler");
     revalidatePath("/projeler");
     revalidatePath("/");
     return { success: true, project };
@@ -82,6 +99,23 @@ export async function updateProject(id: string, data: any) {
         partnerShare: data.partnerShare !== undefined ? parseFloat(data.partnerShare) : 0,
       }
     });
+
+    if (data.isJointVenture && data.partnerName && data.partnerName.trim() !== "" && data.partnerName !== "Ortak Firma") {
+      const existingAcc = await prisma.account.findFirst({ where: { type: "ORTAK", name: data.partnerName } });
+      if (!existingAcc) {
+        const genericOrtakAcc = await prisma.account.findFirst({ where: { type: "ORTAK", name: "Ortak Firma" } });
+        if (genericOrtakAcc) {
+          await prisma.account.update({ where: { id: genericOrtakAcc.id }, data: { name: data.partnerName } });
+        } else {
+          await prisma.account.create({
+            data: { name: data.partnerName, type: "ORTAK", currency: "TL", initialBalance: 0, currentBalance: 0 }
+          });
+        }
+      }
+    }
+
+    revalidatePath("/finans");
+    revalidatePath("/giderler");
     revalidatePath("/projeler");
     revalidatePath("/");
     return { success: true, project };

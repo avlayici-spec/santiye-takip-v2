@@ -148,7 +148,9 @@ export default function ClientPage({
   const isJVActive = activeSite?.isJointVenture || (selectedSiteId === "ALL" && sites.some(s => s.isJointVenture));
   const ourShareRate = activeSite?.isJointVenture ? (activeSite.ourShare || 50) : 50;
   const partnerShareRate = activeSite?.isJointVenture ? (activeSite.partnerShare || 50) : 50;
-  const partnerName = activeSite?.partnerName || "Ortak Firma";
+  const jvSites = sites.filter(s => s.isJointVenture && s.partnerName);
+  const uniquePartners = Array.from(new Set(jvSites.map(s => s.partnerName).filter(Boolean)));
+  const partnerName = activeSite?.partnerName || (uniquePartners.length > 0 ? uniquePartners.join(" & ") : (accounts?.find(a => a.type === "ORTAK" && !a.name.toLowerCase().includes("firmamız") && !a.name.includes("1."))?.name || "Ortak Firma"));
 
   // Mahsuplaşma ve sorumluluk hesaplamasında Merkez TL Kasası harcamaları (havuz) hariç tutulur, sadece tarafların doğrudan cebinden ödediği tutarlar dikkate alınır
   const totalPartnerDirectPaid = bizPaidAmount + ortakPaidAmount;
@@ -273,10 +275,8 @@ export default function ClientPage({
         <div className="premium-card p-6 bg-gradient-to-br from-amber-50/80 via-white to-amber-50/40 border-2 border-amber-300/60 shadow-xl rounded-2xl animate-in fade-in">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-amber-200/60">
             <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-amber-600 text-white shadow-sm mb-2">
-                👥 YÜKLENİCİ ORTAKLIĞI (JV) HESAPLAŞMA ÖZETİ
-              </span>
-              <h2 className="text-xl font-black text-slate-900 mt-1">
+              <h2 className="text-lg font-black text-slate-900 flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
                 {activeSite ? `${activeSite.name} — Ortaklık Cari Mahsuplaşması` : "Tüm Ortaklı Şantiyeler Harcama Özeti"}
               </h2>
               <p className="text-xs text-slate-600 font-bold mt-0.5">
@@ -422,13 +422,13 @@ export default function ClientPage({
                       </td>
                       <td className="p-4 whitespace-nowrap">
                         <span className={`inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
-                          expense.paidBy === "ORTAK" || expense.account?.name?.toLowerCase().includes("ortak firma")
+                          expense.paidBy === "ORTAK" || expense.account?.name?.toLowerCase().includes("ortak")
                             ? "bg-amber-50 text-amber-800 border-amber-200" 
                             : expense.paidBy === "ORTAK_KASA" 
                             ? "bg-indigo-50 text-indigo-800 border-indigo-200" 
                             : "bg-slate-100 text-slate-700 border-slate-200"
                         }`}>
-                          {expense.account?.name ? `🏦 ${expense.account.name}` : (expense.paidBy === "ORTAK" ? "🤝 Ortak Firma" : expense.paidBy === "ORTAK_KASA" ? "🏦 Merkez TL Kasası" : "🏢 Firmamız")}
+                          {expense.account?.name ? `🏦 ${expense.account.name}` : (expense.paidBy === "ORTAK" ? `🤝 ${partnerName}` : expense.paidBy === "ORTAK_KASA" ? "🏦 Merkez TL Kasası" : "🏢 Firmamız")}
                         </span>
                       </td>
                       <td className="p-4 font-black text-red-600 text-sm whitespace-nowrap">

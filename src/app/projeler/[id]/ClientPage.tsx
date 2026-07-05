@@ -80,6 +80,7 @@ export default function ClientPage({ initialProject, initialSubcontracts }: { in
     setIsFormOpen(true);
   };
 
+  const partnerTitle = initialProject.partnerName || initialProject.site?.partnerName || "Ortak Firma";
   const muteahhitBizCount = units.filter(u => u.ownerType === "MUTEAHHIT" || u.ownerType === "MUTEAHHIT_BIZ").length;
   const muteahhitOrtakCount = units.filter(u => u.ownerType === "MUTEAHHIT_ORTAK").length;
   const ortakHavuzCount = units.filter(u => u.ownerType === "ORTAK_HAVUZ").length;
@@ -110,7 +111,7 @@ export default function ClientPage({ initialProject, initialSubcontracts }: { in
           <p className="text-3xl font-black text-blue-700 mt-1">{muteahhitBizCount}</p>
         </div>
         <div className="premium-card p-5 border-l-4 border-l-purple-500 bg-white">
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Ortak Firma Payı</p>
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{partnerTitle} Payı</p>
           <p className="text-3xl font-black text-purple-700 mt-1">{muteahhitOrtakCount}</p>
         </div>
         <div className="premium-card p-5 border-l-4 border-l-amber-500 bg-white">
@@ -191,7 +192,7 @@ export default function ClientPage({ initialProject, initialSubcontracts }: { in
                         : "bg-amber-50 text-amber-700 border-amber-200/50"
                     }`}>
                       <Briefcase size={10} />
-                      {unit.ownerType === "MUTEAHHIT" || unit.ownerType === "MUTEAHHIT_BIZ" ? "🏢 Firmamız" : unit.ownerType === "MUTEAHHIT_ORTAK" ? "🤝 Ortak Firma" : unit.ownerType === "ORTAK_HAVUZ" ? "🔄 Ortak Havuz" : "🏡 Arsa Sahibi"}
+                      {unit.ownerType === "MUTEAHHIT" || unit.ownerType === "MUTEAHHIT_BIZ" ? "🏢 Firmamız" : unit.ownerType === "MUTEAHHIT_ORTAK" ? `🤝 ${partnerTitle}` : unit.ownerType === "ORTAK_HAVUZ" ? "🔄 Ortak Havuz" : "🏡 Arsa Sahibi"}
                     </span>
                   </td>
                   <td className="p-4">

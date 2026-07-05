@@ -45,6 +45,9 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
 
   const visibleCategories = categories.filter(cat => !cat.name.includes("Ofis") && !cat.name.includes("Genel"));
 
+  const activeSiteForExp = sites?.find(s => s.id === formData.siteId) || sites?.find(s => s.isJointVenture && s.partnerName);
+  const partnerTitle = activeSiteForExp?.partnerName || accounts?.find(a => a.type === "ORTAK" && !a.name.toLowerCase().includes("firmamız") && !a.name.includes("1."))?.name || "Ortak Firma";
+
   const selectedAccount = accounts?.find(a => a.id === formData.accountId);
   const currentAmount = parseFloat(formData.amount.toString()) || 0;
   const isInsufficientBalance = selectedAccount && (selectedAccount.type === "KASA" || selectedAccount.type === "BANKA" || selectedAccount.name?.toLowerCase().includes("merkez")) && selectedAccount.currentBalance < currentAmount;
@@ -57,7 +60,7 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
     }
     if (isInsufficientBalance) {
       const confirmSave = confirm(
-        `⚠️ Kasada Yeterli Bakiye Yok!\n\nSeçilen kasanın mevcut bakiyesi (${new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(selectedAccount.currentBalance)}), bu harcama tutarı (${new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(currentAmount)}) için yetersizdir.\n\n💡 Öneri: Ortaklar kasaya sermaye/para koysun veya ödemeyi direkt 'Ortak Firma Ödedi / Firmamız Ödedi' olarak seçiniz.\n\nYine de eksi bakiyeyle işleme devam etmek istiyor musunuz?`
+        `⚠️ Kasada Yeterli Bakiye Yok!\n\nSeçilen kasanın mevcut bakiyesi (${new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(selectedAccount.currentBalance)}), bu harcama tutarı (${new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(currentAmount)}) için yetersizdir.\n\n💡 Öneri: Ortaklar kasaya sermaye/para koysun veya ödemeyi direkt '${partnerTitle} Ödedi / Firmamız Ödedi' olarak seçiniz.\n\nYine de eksi bakiyeyle işleme devam etmek istiyor musunuz?`
       );
       if (!confirmSave) return;
     }
@@ -233,7 +236,7 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
                 let newPaidBy = formData.paidBy;
                 if (acc) {
                   if (acc.type === "ORTAK") {
-                    if (acc.name.toLowerCase().includes("ortak firma") || acc.name.includes("2.")) {
+                    if (acc.name.toLowerCase().includes("ortak") || acc.name.toLowerCase().includes(partnerTitle.toLowerCase()) || acc.name.includes("2.")) {
                       newPaidBy = "ORTAK";
                     } else {
                       newPaidBy = "BIZ";
@@ -262,7 +265,7 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
             <div className="grid grid-cols-3 gap-2">
               {[
                 { value: "BIZ", label: "🏢 Firmamız Ödedi" },
-                { value: "ORTAK", label: "🤝 Ortak Firma Ödedi" },
+                { value: "ORTAK", label: `🤝 ${partnerTitle} Ödedi` },
                 { value: "ORTAK_KASA", label: "🏦 Merkez TL Kasası" }
               ].map(opt => (
                 <button
@@ -271,7 +274,7 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
                   onClick={() => {
                     let newAccId = formData.accountId;
                     if (opt.value === "ORTAK") {
-                      const ortakAcc = accounts?.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes("ortak") || a.name.includes("2."))) || accounts?.find(a => a.type === "ORTAK");
+                      const ortakAcc = accounts?.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes(partnerTitle.toLowerCase()) || a.name.toLowerCase().includes("ortak") || a.name.includes("2."))) || accounts?.find(a => a.type === "ORTAK");
                       if (ortakAcc) newAccId = ortakAcc.id;
                     } else if (opt.value === "ORTAK_KASA") {
                       const merkezAcc = accounts?.find(a => a.type === "KASA" && (a.name.toLowerCase().includes("merkez") || a.name.toLowerCase().includes("havuz"))) || accounts?.find(a => a.type === "KASA");
@@ -314,7 +317,7 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
                   Seçilen kasanın bakiyesi (<b className="font-extrabold text-red-950">{new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(selectedAccount.currentBalance)}</b>), bu harcama tutarı (<b className="font-extrabold text-red-950">{new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(currentAmount)}</b>) için yetersiz.
                 </p>
                 <p className="font-semibold text-red-900 pt-1.5 mt-1 border-t border-red-200/60 block">
-                  💡 Öneri: Ortaklar kasaya para koysun veya ödeme tipini direkt <b>&apos;Ortak Firma Ödedi / Firmamız Ödedi&apos;</b> olarak değiştiriniz.
+                  💡 Öneri: Ortaklar kasaya para koysun veya ödeme tipini direkt <b>&apos;{partnerTitle} Ödedi / Firmamız Ödedi&apos;</b> olarak değiştiriniz.
                 </p>
               </div>
             </div>

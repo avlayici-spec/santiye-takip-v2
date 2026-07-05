@@ -79,7 +79,24 @@ export async function createSite(data: {
       }
     });
 
+    if (data.isJointVenture && data.partnerName && data.partnerName.trim() !== "" && data.partnerName !== "Ortak Firma") {
+      const existingAcc = await prisma.account.findFirst({ where: { type: "ORTAK", name: data.partnerName } });
+      if (!existingAcc) {
+        const genericOrtakAcc = await prisma.account.findFirst({ where: { type: "ORTAK", name: "Ortak Firma" } });
+        if (genericOrtakAcc) {
+          await prisma.account.update({ where: { id: genericOrtakAcc.id }, data: { name: data.partnerName } });
+        } else {
+          await prisma.account.create({
+            data: { name: data.partnerName, type: "ORTAK", currency: "TL", initialBalance: 0, currentBalance: 0 }
+          });
+        }
+      }
+    }
+
+    revalidatePath("/finans");
+    revalidatePath("/giderler");
     revalidatePath("/santiyeler");
+    revalidatePath("/");
     return { success: true, site };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -133,7 +150,24 @@ export async function updateSite(
       },
     });
 
+    if (data.isJointVenture && data.partnerName && data.partnerName.trim() !== "" && data.partnerName !== "Ortak Firma") {
+      const existingAcc = await prisma.account.findFirst({ where: { type: "ORTAK", name: data.partnerName } });
+      if (!existingAcc) {
+        const genericOrtakAcc = await prisma.account.findFirst({ where: { type: "ORTAK", name: "Ortak Firma" } });
+        if (genericOrtakAcc) {
+          await prisma.account.update({ where: { id: genericOrtakAcc.id }, data: { name: data.partnerName } });
+        } else {
+          await prisma.account.create({
+            data: { name: data.partnerName, type: "ORTAK", currency: "TL", initialBalance: 0, currentBalance: 0 }
+          });
+        }
+      }
+    }
+
+    revalidatePath("/finans");
+    revalidatePath("/giderler");
     revalidatePath("/santiyeler");
+    revalidatePath("/");
     return { success: true, site };
   } catch (error: any) {
     return { success: false, error: error.message };

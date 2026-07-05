@@ -34,6 +34,27 @@ export async function getAccounts() {
       });
     }
 
+    // --- 0. ŞANTİYE ORTAK ÜNVAN SENKRONİZASYONU ---
+    // Eğer şantiyelerde tanımlı gerçek bir ortak firma ünvanı (partnerName) varsa ve kasada hala "Ortak Firma" genel adı duruyorsa adını otomatik güncelle
+    const jvSite = await prisma.site.findFirst({
+      where: { isJointVenture: true, partnerName: { not: null } }
+    });
+    if (jvSite && jvSite.partnerName && jvSite.partnerName.trim() !== "" && jvSite.partnerName !== "Ortak Firma") {
+      const genericOrtakAcc = await prisma.account.findFirst({
+        where: { type: "ORTAK", name: "Ortak Firma" }
+      });
+      if (genericOrtakAcc) {
+        await prisma.account.update({
+          where: { id: genericOrtakAcc.id },
+          data: { name: jvSite.partnerName }
+        });
+        accounts = await prisma.account.findMany({
+          where: { isActive: true },
+          orderBy: [{ type: "asc" }, { name: "asc" }]
+        });
+      }
+    }
+
     // --- OTOMATİK EKSİK BAĞLANTI TAMAMLAMA VE CARİ SENKRONİZASYONU ---
     // 1. accountId'si null olan şantiye/ofis giderlerini ilgili hesaplarla eşleştir ve bakiyeye yansıt
     const unlinkedExpenses = await prisma.expense.findMany({
