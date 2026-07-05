@@ -587,7 +587,7 @@ export default function ClientPage({ initialCommissions, initialProjects, initia
               <option value="ALL">🤝 Ödeyen: Tümü</option>
               <option value="BIZ">🏢 Kendi Kasamız (Biz)</option>
               <option value="ORTAK">🤝 Ortak Ödedi</option>
-              <option value="ORTAK_KASA">💰 Ortak Havuz Kasası</option>
+              <option value="ORTAK_KASA">🏦 Merkez TL Kasası</option>
             </select>
           </div>
         )}
@@ -1063,7 +1063,7 @@ export default function ClientPage({ initialCommissions, initialProjects, initia
                             ? "bg-purple-50 text-purple-700 border-purple-200"
                             : "bg-blue-50 text-blue-700 border-blue-200"
                         }`}>
-                          {exp.account?.name ? `🏦 ${exp.account.name}` : (exp.paidBy === "ORTAK" ? "🤝 Ortak Ödedi" : exp.paidBy === "ORTAK_KASA" ? "💰 Ortak Kasa" : "🏢 Bizim Kasa")}
+                          {exp.account?.name ? `🏦 ${exp.account.name}` : (exp.paidBy === "ORTAK" ? "🤝 Ortak Ödedi" : exp.paidBy === "ORTAK_KASA" ? "🏦 Merkez TL Kasası" : "🏢 Bizim Kasa")}
                         </span>
                       </td>
                       <td className="p-4 text-right font-black text-slate-900 text-sm whitespace-nowrap">

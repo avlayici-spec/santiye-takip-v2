@@ -228,7 +228,9 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
                     } else {
                       newPaidBy = "BIZ";
                     }
-                  } else if (acc.type === "KASA" || acc.type === "BANKA") {
+                  } else if (acc.name.toLowerCase().includes("merkez") || acc.name.toLowerCase().includes("havuz") || acc.type === "KASA") {
+                    newPaidBy = "ORTAK_KASA";
+                  } else if (acc.type === "BANKA") {
                     if (newPaidBy === "ORTAK") newPaidBy = "BIZ";
                   }
                 }
@@ -251,12 +253,25 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
               {[
                 { value: "BIZ", label: "🏢 Firmamız Ödedi" },
                 { value: "ORTAK", label: "🤝 Ortak Firma Ödedi" },
-                { value: "ORTAK_KASA", label: "💼 Ortak Havuz Kasa" }
+                { value: "ORTAK_KASA", label: "🏦 Merkez TL Kasası" }
               ].map(opt => (
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => setFormData({ ...formData, paidBy: opt.value })}
+                  onClick={() => {
+                    let newAccId = formData.accountId;
+                    if (opt.value === "ORTAK") {
+                      const ortakAcc = accounts?.find(a => a.type === "ORTAK" || a.name.toLowerCase().includes("ortak firma") || a.name.includes("2."));
+                      if (ortakAcc) newAccId = ortakAcc.id;
+                    } else if (opt.value === "ORTAK_KASA") {
+                      const merkezAcc = accounts?.find(a => a.name.toLowerCase().includes("merkez") || a.type === "KASA");
+                      if (merkezAcc) newAccId = merkezAcc.id;
+                    } else if (opt.value === "BIZ") {
+                      const bizAcc = accounts?.find(a => a.name.toLowerCase().includes("firmamız") || a.name.includes("1.") || a.type === "BANKA");
+                      if (bizAcc) newAccId = bizAcc.id;
+                    }
+                    setFormData({ ...formData, paidBy: opt.value, accountId: newAccId });
+                  }}
                   className={`py-2 px-2 rounded-lg text-xs font-black border transition-all truncate text-left ${
                     formData.paidBy === opt.value
                       ? "bg-amber-600 text-white border-amber-600 shadow-sm"

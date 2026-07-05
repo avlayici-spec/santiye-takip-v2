@@ -126,9 +126,19 @@ export default function ClientPage({
   const digerPercent = totalAmount > 0 ? (digerAmount / totalAmount) * 100 : 0;
 
   // Ortaklık ve Ödeyen Taraf hesaplamaları
-  const bizPaidAmount = filteredExpenses.filter(e => e.paidBy === "BIZ" || !e.paidBy).reduce((sum, e) => sum + e.amount, 0);
-  const ortakPaidAmount = filteredExpenses.filter(e => e.paidBy === "ORTAK").reduce((sum, e) => sum + e.amount, 0);
-  const ortakKasaAmount = filteredExpenses.filter(e => e.paidBy === "ORTAK_KASA").reduce((sum, e) => sum + e.amount, 0);
+  const ortakPaidAmount = filteredExpenses.filter(e => 
+    e.paidBy === "ORTAK" || e.account?.name?.toLowerCase().includes("ortak firma") || e.account?.name?.includes("2.")
+  ).reduce((sum, e) => sum + e.amount, 0);
+
+  const merkezKasaAmount = filteredExpenses.filter(e => 
+    e.paidBy === "ORTAK_KASA" || e.account?.name?.toLowerCase().includes("merkez") || e.account?.type === "KASA" || e.account?.name?.toLowerCase().includes("havuz")
+  ).reduce((sum, e) => sum + e.amount, 0);
+
+  const bizPaidAmount = filteredExpenses.filter(e => {
+    const isOrtak = e.paidBy === "ORTAK" || e.account?.name?.toLowerCase().includes("ortak firma") || e.account?.name?.includes("2.");
+    const isMerkez = e.paidBy === "ORTAK_KASA" || e.account?.name?.toLowerCase().includes("merkez") || e.account?.type === "KASA" || e.account?.name?.toLowerCase().includes("havuz");
+    return !isOrtak && !isMerkez;
+  }).reduce((sum, e) => sum + e.amount, 0);
 
   const activeSite = sites.find(s => s.id === selectedSiteId);
   const isJVActive = activeSite?.isJointVenture || (selectedSiteId === "ALL" && sites.some(s => s.isJointVenture));
@@ -302,10 +312,10 @@ export default function ClientPage({
             </div>
 
             <div className="p-4 bg-white rounded-xl border border-amber-200/50 shadow-sm space-y-1">
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">💼 Ortak Havuz Kasa Harcaması</span>
-              <span className="text-xl font-black text-indigo-700">{formatCurrency(ortakKasaAmount)}</span>
+              <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">🏦 Merkez TL Kasası Harcaması</span>
+              <span className="text-xl font-black text-indigo-700">{formatCurrency(merkezKasaAmount)}</span>
               <span className="text-[11px] font-bold text-slate-500 block pt-1 border-t border-slate-100">
-                Ortak havuzdan direkt ödenen tutar
+                Merkez TL kasasından direkt ödenen tutar
               </span>
             </div>
           </div>
@@ -409,7 +419,7 @@ export default function ClientPage({
                             ? "bg-indigo-50 text-indigo-800 border-indigo-200" 
                             : "bg-slate-100 text-slate-700 border-slate-200"
                         }`}>
-                          {expense.account?.name ? `🏦 ${expense.account.name}` : (expense.paidBy === "ORTAK" ? "🤝 Ortak Firma" : expense.paidBy === "ORTAK_KASA" ? "💼 Ortak Havuz" : "🏢 Firmamız")}
+                          {expense.account?.name ? `🏦 ${expense.account.name}` : (expense.paidBy === "ORTAK" ? "🤝 Ortak Firma" : expense.paidBy === "ORTAK_KASA" ? "🏦 Merkez TL Kasası" : "🏢 Firmamız")}
                         </span>
                       </td>
                       <td className="p-4 font-black text-red-600 text-sm whitespace-nowrap">
