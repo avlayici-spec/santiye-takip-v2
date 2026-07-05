@@ -256,17 +256,24 @@ export default function ClientPage({
           <p className="text-slate-500 mt-1 font-medium">Hızır İnşaat nakit varlıkları, banka hesapları, ortak sermayeleri ve nakit akış öngörüsü.</p>
         </div>
         
-        <button
-          onClick={() => {
-            resetAccForm();
-            setEditingAccount(null);
-            setShowAddAccountModal(true);
-          }}
-          className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-5 py-2.5 rounded-xl shadow-md transition-all flex items-center gap-2 self-start md:self-auto"
-        >
-          <Plus size={18} />
-          Yeni Hesap / Kasa Ekle
-        </button>
+        {(activeTab === "accounts" || activeTab === "partners") && (
+          <button
+            onClick={() => {
+              resetAccForm();
+              setEditingAccount(null);
+              if (activeTab === "partners") {
+                setAccType("ORTAK");
+              } else {
+                setAccType("BANKA");
+              }
+              setShowAddAccountModal(true);
+            }}
+            className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-5 py-2.5 rounded-xl shadow-md transition-all flex items-center gap-2 self-start md:self-auto animate-in fade-in duration-200"
+          >
+            <Plus size={18} />
+            {activeTab === "partners" ? "Yeni Ortak Hesabı Ekle" : "Yeni Kasa / Banka Ekle"}
+          </button>
+        )}
       </div>
 
       {/* Özet Kartları */}
