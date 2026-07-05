@@ -135,6 +135,9 @@ model PaymentPlan {
   isPaid            Boolean        @default(false)
   paidAmount        Float          @default(0)
   paidDate          DateTime?
+  accountId         String?
+  account           Account?       @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  transactions      Transaction[]
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 }
@@ -210,6 +213,9 @@ model Expense {
 
   // Ödemeyi Yapan Taraf
   paidBy            String         @default("BIZ") // BIZ, ORTAK, ORTAK_KASA
+  accountId         String?
+  account           Account?       @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  transaction       Transaction?
 
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
@@ -383,4 +389,50 @@ model EstimatedM2Price {
   updatedAt DateTime @updatedAt
 
   @@unique([year, type])
+}
+
+// ----------------------------------------------------------------------------
+// 8. KASA VE BANKA (FİNANS / NAKİT AKIŞI) YÖNETİMİ
+// ----------------------------------------------------------------------------
+model Account {
+  id                String         @id @default(cuid())
+  name              String         // Merkez TL Kasası, Garanti Bankası vb.
+  type              String         @default("KASA") // KASA, BANKA, POS, CEK_SENET
+  currency          String         @default("TL") // TL, USD, EUR
+  initialBalance    Float          @default(0)
+  currentBalance    Float          @default(0)
+  accountNumber     String?        // IBAN veya Hesap No
+  bankName          String?        // Banka Adı
+  branchName        String?        // Şube
+  isActive          Boolean        @default(true)
+  
+  transactions      Transaction[]
+  expenses          Expense[]
+  paymentPlans      PaymentPlan[]
+  
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+}
+
+model Transaction {
+  id                String         @id @default(cuid())
+  accountId         String
+  account           Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  
+  type              String         // GELIR, GIDER, TRANSFER_GIRIS, TRANSFER_CIKIS
+  amount            Float          // İşlem tutarı
+  date              DateTime       @default(now())
+  description       String?
+  category          String?        // DAIRE_SATISI, SANTIYE_GIDERI, MAAS_ODEMESI, TASERON_ODEMESI, DIGER_GELIR, SERMAYE_EKLEMESI, TRANSFER
+  
+  expenseId         String?        @unique
+  expense           Expense?       @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  
+  paymentPlanId     String?
+  paymentPlan       PaymentPlan?   @relation(fields: [paymentPlanId], references: [id], onDelete: SetNull)
+  
+  transferPairId    String?        // Transferdeki karşı hareket ID'si
+  
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 }

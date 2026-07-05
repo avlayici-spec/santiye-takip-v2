@@ -95,25 +95,55 @@ export async function updateCustomer(id: string, data: any) {
   }
 }
 
-export async function collectPayment(installmentId: string) {
+export async function collectPayment(installmentId: string, accountId?: string) {
   try {
     const plan = await prisma.paymentPlan.findUnique({
-      where: { id: installmentId }
+      where: { id: installmentId },
+      include: { unit: { include: { project: true, customer: true } } }
     });
     if (!plan) {
       return { success: false, error: "Ödeme taksiti bulunamadı." };
     }
 
-    await prisma.paymentPlan.update({
-      where: { id: installmentId },
-      data: {
-        isPaid: true,
-        paidDate: new Date(),
-        paidAmount: plan.amount
+    await prisma.$transaction(async (tx) => {
+      await tx.paymentPlan.update({
+        where: { id: installmentId },
+        data: {
+          isPaid: true,
+          paidDate: new Date(),
+          paidAmount: plan.amount,
+          accountId: accountId || null
+        }
+      });
+
+      if (accountId) {
+        const acc = await tx.account.findUnique({ where: { id: accountId } });
+        if (acc) {
+          const desc = `Daire Tahsilatı (${plan.unit?.project?.name || ""} - Blok/Daire: ${plan.unit?.unitNumber || ""})`;
+          await tx.transaction.create({
+            data: {
+              accountId: acc.id,
+              type: "GELIR",
+              amount: plan.amount,
+              category: "DAIRE_SATISI",
+              description: desc,
+              date: new Date(),
+              paymentPlanId: plan.id
+            }
+          });
+
+          await tx.account.update({
+            where: { id: acc.id },
+            data: {
+              currentBalance: { increment: plan.amount }
+            }
+          });
+        }
       }
     });
     
     revalidatePath("/satislar");
+    revalidatePath("/finans");
     return { success: true };
   } catch (error) {
     console.error("Error collecting payment:", error);
@@ -155,16 +185,41 @@ export async function createSale(data: any) {
 
       // Create Payment Plans
       for (const plan of data.paymentPlan) {
-        await tx.paymentPlan.create({
+        const createdPlan = await tx.paymentPlan.create({
           data: {
             unitId: data.unitId,
             amount: parseFloat(plan.amount),
             isPaid: plan.isPaid,
             dueDate: new Date(plan.dueDate),
             paidAmount: plan.isPaid ? parseFloat(plan.amount) : 0,
-            paidDate: plan.isPaid ? new Date(plan.paidDate) : null
+            paidDate: plan.isPaid ? new Date(plan.paidDate) : null,
+            accountId: (plan.isPaid && data.accountId) ? data.accountId : null
           }
         });
+
+        // Eğer peşin ödeme yapıldıysa ve kasa seçildiyse hareketi ekle
+        if (plan.isPaid && data.accountId) {
+          const acc = await tx.account.findUnique({ where: { id: data.accountId } });
+          if (acc) {
+            const amt = parseFloat(plan.amount);
+            await tx.transaction.create({
+              data: {
+                accountId: acc.id,
+                type: "GELIR",
+                amount: amt,
+                category: "DAIRE_SATISI",
+                description: `Daire Satış Peşinatı / Tahsilatı`,
+                date: plan.paidDate ? new Date(plan.paidDate) : new Date(),
+                paymentPlanId: createdPlan.id
+              }
+            });
+
+            await tx.account.update({
+              where: { id: acc.id },
+              data: { currentBalance: { increment: amt } }
+            });
+          }
+        }
       }
 
       // Create Commission if exists
@@ -182,6 +237,7 @@ export async function createSale(data: any) {
 
     revalidatePath("/satislar");
     revalidatePath("/projeler");
+    revalidatePath("/finans");
     return { success: true };
   } catch (error) {
     console.error("Error creating sale:", error);

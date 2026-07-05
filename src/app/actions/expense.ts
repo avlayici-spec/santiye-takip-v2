@@ -42,9 +42,40 @@ export async function createExpense(data: any) {
           documentNo: data.documentNo || null,
           supplier: data.supplier || null,
           paidBy: data.paidBy || "BIZ",
+          accountId: data.accountId || null,
           expenseType: (data.projectId || data.siteId) ? "SANTIYE" : "OFIS"
         }
       });
+
+      // Kasa/Banka/Ortak hesabı seçildiyse hareket logla ve bakiyeyi güncelle
+      if (data.accountId) {
+        const acc = await tx.account.findUnique({ where: { id: data.accountId } });
+        if (acc) {
+          const amt = data.amount ? parseFloat(data.amount) : 0;
+          const isPartner = acc.type === "ORTAK";
+
+          await tx.transaction.create({
+            data: {
+              accountId: acc.id,
+              type: "GIDER",
+              amount: amt,
+              category: "SANTIYE_GIDERI",
+              description: data.description || "Şantiye Gideri",
+              date: data.date ? new Date(data.date) : new Date(),
+              expenseId: expense.id
+            }
+          });
+
+          await tx.account.update({
+            where: { id: acc.id },
+            data: {
+              currentBalance: {
+                [isPartner ? "increment" : "decrement"]: amt
+              }
+            }
+          });
+        }
+      }
 
       // Eğer personel ödemesi bilgileri varsa otomatik olarak tahakkuk ve ödeme kaydı oluştur/ilişkilendir
       if (data.staffId && data.paymentType && data.period) {
@@ -94,6 +125,7 @@ export async function createExpense(data: any) {
     revalidatePath("/projeler");
     revalidatePath("/analiz");
     revalidatePath("/ofis");
+    revalidatePath("/finans");
     return { success: true, expense: result };
   } catch (error) {
     console.error("Error creating expense:", error);
@@ -158,11 +190,32 @@ export async function updateExpense(id: string, data: any) {
 
 export async function deleteExpense(id: string) {
   try {
-    await prisma.expense.delete({ where: { id } });
+    await prisma.$transaction(async (tx) => {
+      const exp = await tx.expense.findUnique({
+        where: { id },
+        include: { account: true, transaction: true }
+      });
+
+      if (exp && exp.accountId && exp.account) {
+        const isPartner = exp.account.type === "ORTAK";
+        await tx.account.update({
+          where: { id: exp.accountId },
+          data: {
+            currentBalance: {
+              [isPartner ? "decrement" : "increment"]: exp.amount
+            }
+          }
+        });
+      }
+
+      await tx.expense.delete({ where: { id } });
+    });
+
     revalidatePath("/giderler");
     revalidatePath("/projeler");
     revalidatePath("/analiz");
     revalidatePath("/ofis");
+    revalidatePath("/finans");
     return { success: true };
   } catch (error) {
     console.error("Error deleting expense:", error);
