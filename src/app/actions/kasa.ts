@@ -20,8 +20,8 @@ export async function getAccounts() {
         data: [
           { name: "Merkez TL Kasası", type: "KASA", currency: "TL", initialBalance: 0, currentBalance: 0 },
           { name: "Şirket Banka Hesabı (TL)", type: "BANKA", currency: "TL", initialBalance: 0, currentBalance: 0 },
-          { name: "1. Ortak Cari Hesabı", type: "ORTAK", currency: "TL", initialBalance: 0, currentBalance: 0 },
-          { name: "2. Ortak Cari Hesabı", type: "ORTAK", currency: "TL", initialBalance: 0, currentBalance: 0 },
+          { name: "Firmamız", type: "ORTAK", currency: "TL", initialBalance: 0, currentBalance: 0 },
+          { name: "Ortak Firma", type: "ORTAK", currency: "TL", initialBalance: 0, currentBalance: 0 },
         ]
       });
 
