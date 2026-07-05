@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Save } from "lucide-react";
+import { X, Save, AlertTriangle } from "lucide-react";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
 export function ExpenseForm({ expense, projects, categories, sites = [], accounts = [], onClose, onSave }: { 
@@ -45,11 +45,21 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
 
   const visibleCategories = categories.filter(cat => !cat.name.includes("Ofis") && !cat.name.includes("Genel"));
 
+  const selectedAccount = accounts?.find(a => a.id === formData.accountId);
+  const currentAmount = parseFloat(formData.amount.toString()) || 0;
+  const isInsufficientBalance = selectedAccount && (selectedAccount.type === "KASA" || selectedAccount.type === "BANKA" || selectedAccount.name?.toLowerCase().includes("merkez")) && selectedAccount.currentBalance < currentAmount;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.siteId) {
       alert("Lütfen bir Şantiye seçin.");
       return;
+    }
+    if (isInsufficientBalance) {
+      const confirmSave = confirm(
+        `⚠️ Kasada Yeterli Bakiye Yok!\n\nSeçilen kasanın mevcut bakiyesi (${new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(selectedAccount.currentBalance)}), bu harcama tutarı (${new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(currentAmount)}) için yetersizdir.\n\n💡 Öneri: Ortaklar kasaya sermaye/para koysun veya ödemeyi direkt 'Ortak Firma Ödedi / Firmamız Ödedi' olarak seçiniz.\n\nYine de eksi bakiyeyle işleme devam etmek istiyor musunuz?`
+      );
+      if (!confirmSave) return;
     }
     onSave({
       ...formData,
@@ -294,6 +304,21 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
             />
           </div>
+
+          {isInsufficientBalance && (
+            <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 animate-in fade-in duration-200">
+              <AlertTriangle className="text-red-600 w-5 h-5 flex-shrink-0 mt-0.5" />
+              <div className="text-xs text-red-800 space-y-1 w-full">
+                <p className="font-bold text-sm text-red-900">⚠️ Kasada Yeterli Bakiye Yok!</p>
+                <p>
+                  Seçilen kasanın bakiyesi (<b className="font-extrabold text-red-950">{new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(selectedAccount.currentBalance)}</b>), bu harcama tutarı (<b className="font-extrabold text-red-950">{new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" }).format(currentAmount)}</b>) için yetersiz.
+                </p>
+                <p className="font-semibold text-red-900 pt-1.5 mt-1 border-t border-red-200/60 block">
+                  💡 Öneri: Ortaklar kasaya para koysun veya ödeme tipini direkt <b>&apos;Ortak Firma Ödedi / Firmamız Ödedi&apos;</b> olarak değiştiriniz.
+                </p>
+              </div>
+            </div>
+          )}
 
           <div className="mt-8 flex gap-4 pt-3">
             <button

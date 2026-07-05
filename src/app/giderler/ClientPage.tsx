@@ -134,6 +134,10 @@ export default function ClientPage({
     e.paidBy === "ORTAK_KASA" || e.account?.name?.toLowerCase().includes("merkez") || e.account?.type === "KASA" || e.account?.name?.toLowerCase().includes("havuz")
   ).reduce((sum, e) => sum + e.amount, 0);
 
+  const merkezAccount = accounts?.find(a => a.name?.toLowerCase().includes("merkez") || a.type === "KASA" || a.name?.toLowerCase().includes("havuz"));
+  const merkezKasaBalance = merkezAccount?.currentBalance || 0;
+
+
   const bizPaidAmount = filteredExpenses.filter(e => {
     const isOrtak = e.paidBy === "ORTAK" || e.account?.name?.toLowerCase().includes("ortak firma") || e.account?.name?.includes("2.");
     const isMerkez = e.paidBy === "ORTAK_KASA" || e.account?.name?.toLowerCase().includes("merkez") || e.account?.type === "KASA" || e.account?.name?.toLowerCase().includes("havuz");
@@ -313,10 +317,14 @@ export default function ClientPage({
             </div>
 
             <div className="p-4 bg-white rounded-xl border border-amber-200/50 shadow-sm space-y-1">
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">🏦 Merkez TL Kasası Harcaması</span>
-              <span className="text-xl font-black text-indigo-700">{formatCurrency(merkezKasaAmount)}</span>
+              <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">🏦 Merkez TL Kasa Harcaması / Bakiyesi</span>
+              <span className="text-lg font-black text-indigo-700 flex items-center gap-1 flex-wrap">
+                <span>{formatCurrency(merkezKasaAmount)}</span>
+                <span className="text-slate-300 font-normal">/</span>
+                <span className="text-emerald-600">{formatCurrency(merkezKasaBalance)}</span>
+              </span>
               <span className="text-[11px] font-bold text-slate-500 block pt-1 border-t border-slate-100">
-                Merkez TL kasasından direkt ödenen tutar
+                Harcama / Kasa Bakiyesi (Kalan: <b className="text-emerald-700">{formatCurrency(merkezKasaBalance)}</b>)
               </span>
             </div>
           </div>
