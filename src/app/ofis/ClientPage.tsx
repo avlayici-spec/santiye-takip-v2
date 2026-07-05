@@ -27,11 +27,13 @@ import { createExpense, updateExpense, deleteExpense } from "@/app/actions/expen
 export default function ClientPage({
   initialPersonnel,
   initialOfficeExpenses,
-  categories
+  categories,
+  accounts = []
 }: {
   initialPersonnel: any[],
   initialOfficeExpenses: any[],
-  categories: any[]
+  categories: any[],
+  accounts?: any[]
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -842,6 +844,7 @@ export default function ClientPage({
           onSave={handleSaveExpense}
           personnel={personnel}
           expense={editingExpense}
+          accounts={accounts}
         />
       )}
 

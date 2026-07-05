@@ -22,12 +22,14 @@ export default function ClientPage({
   initialExpenses, 
   projects,
   categories,
-  sites = []
+  sites = [],
+  accounts = []
 }: { 
   initialExpenses: any[],
   projects: any[],
   categories: any[],
-  sites?: any[]
+  sites?: any[],
+  accounts?: any[]
 }) {
   const [expenses, setExpenses] = useState<any[]>(initialExpenses);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -430,6 +432,7 @@ export default function ClientPage({
           projects={projects}
           categories={categories}
           sites={sites}
+          accounts={accounts}
           onClose={() => { setIsFormOpen(false); setEditingExpense(null); }}
           onSave={handleSave}
         />

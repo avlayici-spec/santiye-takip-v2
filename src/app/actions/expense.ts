@@ -136,6 +136,13 @@ export async function createExpense(data: any) {
 export async function updateExpense(id: string, data: any) {
   try {
     const result = await prisma.$transaction(async (tx) => {
+      // 1. Önce mevcut gideri ve eski hesap bağlantısını al
+      const oldExp = await tx.expense.findUnique({
+        where: { id },
+        include: { account: true }
+      });
+
+      // 2. Gideri güncelle
       const expense = await tx.expense.update({
         where: { id },
         data: {
@@ -149,6 +156,7 @@ export async function updateExpense(id: string, data: any) {
           documentNo: data.documentNo || null,
           supplier: data.supplier || null,
           paidBy: data.paidBy || "BIZ",
+          accountId: data.accountId || null,
           expenseType: (data.projectId || data.siteId) ? "SANTIYE" : "OFIS"
         },
         include: {
@@ -158,6 +166,52 @@ export async function updateExpense(id: string, data: any) {
           subCategory: true
         }
       });
+
+      // 3. Eski bir hesap bağlantısı varsa, o hesabın bakiyesini geri al ve eski hareketi sil
+      if (oldExp && oldExp.accountId && oldExp.account) {
+        const isPartner = oldExp.account.type === "ORTAK";
+        await tx.account.update({
+          where: { id: oldExp.accountId },
+          data: {
+            currentBalance: {
+              [isPartner ? "decrement" : "increment"]: oldExp.amount
+            }
+          }
+        });
+        await tx.transaction.deleteMany({
+          where: { expenseId: id }
+        });
+      }
+
+      // 4. Yeni bir hesap seçildiyse, yeni hesabın bakiyesini güncelle ve hareket oluştur
+      if (data.accountId) {
+        const acc = await tx.account.findUnique({ where: { id: data.accountId } });
+        if (acc) {
+          const amt = data.amount ? parseFloat(data.amount) : 0;
+          const isPartner = acc.type === "ORTAK";
+
+          await tx.transaction.create({
+            data: {
+              accountId: acc.id,
+              type: "GIDER",
+              amount: amt,
+              category: "SANTIYE_GIDERI",
+              description: data.description || "Şantiye Gideri",
+              date: data.date ? new Date(data.date) : new Date(),
+              expenseId: expense.id
+            }
+          });
+
+          await tx.account.update({
+            where: { id: acc.id },
+            data: {
+              currentBalance: {
+                [isPartner ? "increment" : "decrement"]: amt
+              }
+            }
+          });
+        }
+      }
 
       // Eğer personel ödemesi güncelleniyorsa ödeme tablosundaki tutarı da güncelle
       await tx.staffPayment.updateMany({
@@ -176,6 +230,7 @@ export async function updateExpense(id: string, data: any) {
     revalidatePath("/projeler");
     revalidatePath("/analiz");
     revalidatePath("/ofis");
+    revalidatePath("/finans");
     return { success: true, expense: {
       ...result,
       projectName: result.project?.name || result.site?.name || "Bilinmeyen Şantiye",

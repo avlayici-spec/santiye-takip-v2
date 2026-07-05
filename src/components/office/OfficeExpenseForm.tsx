@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { X, Save, Receipt, Calendar, Info } from "lucide-react";
 
-export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expense }: { 
+export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expense, accounts = [] }: { 
   categories: any[],
   onClose: () => void, 
   onSave: (data: any) => void,
   personnel?: any[],
-  expense?: any
+  expense?: any,
+  accounts?: any[]
 }) {
   const officeCategories = categories.filter(c => c.name.includes("Ofis") || c.name.includes("Genel"));
   const defaultCategory = officeCategories.length > 0 ? officeCategories[0] : (categories.length > 0 ? categories[0] : null);
@@ -59,6 +60,7 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
           documentNo: expense.documentNo || "",
           supplier: expense.supplier || "",
           staffId: expense.staffPayment?.staffId || "",
+          accountId: expense.accountId || "",
           paymentType: "MAAS",
           period: expense.staffPayment?.accrual?.period || generatePeriods()[0]
         }
@@ -72,6 +74,7 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
           documentNo: "",
           supplier: "",
           staffId: "",
+          accountId: "",
           paymentType: "MAAS",
           period: generatePeriods()[0]
         }
@@ -250,6 +253,22 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
                 onChange={(e) => setFormData({ ...formData, supplier: e.target.value })}
               />
             </div>
+          </div>
+
+          <div className="space-y-2 p-3.5 bg-indigo-50/70 border border-indigo-200/60 rounded-xl">
+            <label className="text-xs font-black text-indigo-800 uppercase tracking-wider block">🏦 Ödemenin Çıktığı Kasa / Banka</label>
+            <select
+              className="w-full px-3 py-2 rounded-lg border border-indigo-200 focus:outline-none focus:ring-2 focus:ring-indigo-900/10 focus:border-indigo-600 bg-white text-xs font-bold text-slate-800"
+              value={formData.accountId}
+              onChange={(e) => setFormData({ ...formData, accountId: e.target.value })}
+            >
+              <option value="">Seçilmedi (Harici / Eski İşlem)</option>
+              {accounts?.map(a => (
+                <option key={a.id} value={a.id}>
+                  {a.name} ({a.type})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="space-y-2">

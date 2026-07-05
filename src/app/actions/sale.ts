@@ -244,3 +244,65 @@ export async function createSale(data: any) {
     return { success: false, error: "Satış eklenirken hata oluştu" };
   }
 }
+
+export async function updatePaymentPlanAccount(installmentId: string, accountId: string | null) {
+  try {
+    await prisma.$transaction(async (tx) => {
+      const plan = await tx.paymentPlan.findUnique({
+        where: { id: installmentId },
+        include: { account: true, unit: { include: { project: true } } }
+      });
+      if (!plan || !plan.isPaid) return;
+
+      // 1. Eski hesap bağlantısını geri al
+      if (plan.accountId && plan.account) {
+        await tx.account.update({
+          where: { id: plan.accountId },
+          data: { currentBalance: { decrement: plan.paidAmount || plan.amount } }
+        });
+        await tx.transaction.deleteMany({
+          where: { paymentPlanId: installmentId }
+        });
+      }
+
+      // 2. Taksit hesabı kimliğini güncelle
+      await tx.paymentPlan.update({
+        where: { id: installmentId },
+        data: { accountId: accountId || null }
+      });
+
+      // 3. Yeni hesap seçildiyse bakiyeyi artır ve hareket oluştur
+      if (accountId) {
+        const acc = await tx.account.findUnique({ where: { id: accountId } });
+        if (acc) {
+          const amt = plan.paidAmount || plan.amount;
+          const desc = `Daire Tahsilatı (${plan.unit?.project?.name || ""} - Daire: ${plan.unit?.unitNumber || ""})`;
+          await tx.transaction.create({
+            data: {
+              accountId: acc.id,
+              type: "GELIR",
+              amount: amt,
+              category: "DAIRE_SATISI",
+              description: desc,
+              date: plan.paidDate || new Date(),
+              paymentPlanId: plan.id
+            }
+          });
+
+          await tx.account.update({
+            where: { id: acc.id },
+            data: { currentBalance: { increment: amt } }
+          });
+        }
+      }
+    });
+
+    revalidatePath("/satislar");
+    revalidatePath("/finans");
+    return { success: true };
+  } catch (error) {
+    console.error("Error updating payment plan account:", error);
+    return { success: false, error: "Tahsilat hesabı güncellenemedi" };
+  }
+}
+
