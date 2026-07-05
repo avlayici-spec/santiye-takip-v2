@@ -98,6 +98,10 @@ export default function ClientPage({
     const matchesProject = selectedProjectId === "ALL" || e.projectId === selectedProjectId;
     
     return matchesSite && matchesProject;
+  }).sort((a, b) => {
+    const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
+    if (dateDiff !== 0) return dateDiff;
+    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
   });
 
   const totalAmount = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
@@ -399,13 +403,13 @@ export default function ClientPage({
                       </td>
                       <td className="p-4 whitespace-nowrap">
                         <span className={`inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
-                          expense.paidBy === "ORTAK" 
+                          expense.paidBy === "ORTAK" || expense.account?.name?.toLowerCase().includes("ortak firma")
                             ? "bg-amber-50 text-amber-800 border-amber-200" 
                             : expense.paidBy === "ORTAK_KASA" 
                             ? "bg-indigo-50 text-indigo-800 border-indigo-200" 
                             : "bg-slate-100 text-slate-700 border-slate-200"
                         }`}>
-                          {expense.paidBy === "ORTAK" ? "🤝 Ortak Firma" : expense.paidBy === "ORTAK_KASA" ? "💼 Ortak Havuz" : "🏢 Firmamız"}
+                          {expense.account?.name ? `🏦 ${expense.account.name}` : (expense.paidBy === "ORTAK" ? "🤝 Ortak Firma" : expense.paidBy === "ORTAK_KASA" ? "💼 Ortak Havuz" : "🏢 Firmamız")}
                         </span>
                       </td>
                       <td className="p-4 font-black text-red-600 text-sm whitespace-nowrap">

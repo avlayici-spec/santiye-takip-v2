@@ -217,7 +217,23 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
             <select
               className="w-full px-3 py-2 rounded-lg border border-indigo-200 focus:outline-none focus:ring-2 focus:ring-indigo-900/10 focus:border-indigo-600 bg-white text-xs font-bold text-slate-800"
               value={formData.accountId}
-              onChange={(e) => setFormData({ ...formData, accountId: e.target.value })}
+              onChange={(e) => {
+                const val = e.target.value;
+                const acc = accounts?.find(a => a.id === val);
+                let newPaidBy = formData.paidBy;
+                if (acc) {
+                  if (acc.type === "ORTAK") {
+                    if (acc.name.toLowerCase().includes("ortak firma") || acc.name.includes("2.")) {
+                      newPaidBy = "ORTAK";
+                    } else {
+                      newPaidBy = "BIZ";
+                    }
+                  } else if (acc.type === "KASA" || acc.type === "BANKA") {
+                    if (newPaidBy === "ORTAK") newPaidBy = "BIZ";
+                  }
+                }
+                setFormData({ ...formData, accountId: val, paidBy: newPaidBy });
+              }}
             >
               <option value="">Seçilmedi (Harici / Eski İşlem)</option>
               {accounts?.map(a => (

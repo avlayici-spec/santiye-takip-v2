@@ -277,6 +277,10 @@ export default function ClientPage({ initialCommissions, initialProjects, initia
     const matchesCategory = selectedExpenseCategoryId === "ALL" || exp.categoryId === selectedExpenseCategoryId;
     const matchesPaidBy = selectedExpensePaidBy === "ALL" || exp.paidBy === selectedExpensePaidBy;
     return matchesSite && matchesProject && matchesCategory && matchesPaidBy;
+  }).sort((a, b) => {
+    const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
+    if (dateDiff !== 0) return dateDiff;
+    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
   });
 
   const totalSiteExpenses = filteredExpenses.reduce((sum, exp) => sum + exp.amount, 0);
@@ -1052,19 +1056,15 @@ export default function ClientPage({ initialCommissions, initialProjects, initia
                         {exp.description || "-"}
                       </td>
                       <td className="p-4 whitespace-nowrap">
-                        {exp.paidBy === "ORTAK" ? (
-                          <span className="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-[11px] font-extrabold flex items-center gap-1 w-fit">
-                            🤝 Ortak Ödedi
-                          </span>
-                        ) : exp.paidBy === "ORTAK_KASA" ? (
-                          <span className="px-2.5 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-lg text-[11px] font-extrabold flex items-center gap-1 w-fit">
-                            💰 Ortak Kasa
-                          </span>
-                        ) : (
-                          <span className="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-[11px] font-extrabold flex items-center gap-1 w-fit">
-                            🏢 Bizim Kasa
-                          </span>
-                        )}
+                        <span className={`px-2.5 py-1 border rounded-lg text-[11px] font-extrabold flex items-center gap-1 w-fit ${
+                          exp.paidBy === "ORTAK" || exp.account?.name?.toLowerCase().includes("ortak firma")
+                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : exp.paidBy === "ORTAK_KASA"
+                            ? "bg-purple-50 text-purple-700 border-purple-200"
+                            : "bg-blue-50 text-blue-700 border-blue-200"
+                        }`}>
+                          {exp.account?.name ? `🏦 ${exp.account.name}` : (exp.paidBy === "ORTAK" ? "🤝 Ortak Ödedi" : exp.paidBy === "ORTAK_KASA" ? "💰 Ortak Kasa" : "🏢 Bizim Kasa")}
+                        </span>
                       </td>
                       <td className="p-4 text-right font-black text-slate-900 text-sm whitespace-nowrap">
                         {formatCurrency(exp.amount)}

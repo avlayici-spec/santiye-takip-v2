@@ -450,7 +450,11 @@ export default function ClientPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
-                  {expenses.map(e => (
+                  {[...expenses].sort((a, b) => {
+                    const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
+                    if (dateDiff !== 0) return dateDiff;
+                    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+                  }).map(e => (
                     <tr key={e.id} className="hover:bg-slate-50/50">
                       <td className="p-4 text-xs font-semibold text-slate-600 flex items-center gap-1.5"><Calendar size={14}/> {formatDate(e.date)}</td>
                       <td className="p-4">

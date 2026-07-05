@@ -6,12 +6,16 @@ import { revalidatePath } from "next/cache";
 export async function getExpenses() {
   try {
     const expenses = await prisma.expense.findMany({
-      orderBy: { date: "desc" },
+      orderBy: [
+        { date: "desc" },
+        { createdAt: "desc" }
+      ],
       include: {
         project: true,
         site: true,
         category: true,
-        subCategory: true
+        subCategory: true,
+        account: true
       }
     });
 
@@ -44,6 +48,13 @@ export async function createExpense(data: any) {
           paidBy: data.paidBy || "BIZ",
           accountId: data.accountId || null,
           expenseType: (data.projectId || data.siteId) ? "SANTIYE" : "OFIS"
+        },
+        include: {
+          project: true,
+          site: true,
+          category: true,
+          subCategory: true,
+          account: true
         }
       });
 
@@ -163,7 +174,8 @@ export async function updateExpense(id: string, data: any) {
           project: true,
           site: true,
           category: true,
-          subCategory: true
+          subCategory: true,
+          account: true
         }
       });
 
