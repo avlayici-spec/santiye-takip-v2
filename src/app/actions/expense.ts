@@ -58,9 +58,32 @@ export async function createExpense(data: any) {
         }
       });
 
-      // Kasa/Banka/Ortak hesabı seçildiyse hareket logla ve bakiyeyi güncelle
-      if (data.accountId) {
-        const acc = await tx.account.findUnique({ where: { id: data.accountId } });
+      // Kasa/Banka/Ortak hesabı seçildiyse (veya paidBy üzerinden otomatik bulunduysa) hareket logla ve bakiyeyi güncelle
+      let targetAccountId = data.accountId;
+      if (!targetAccountId && data.paidBy) {
+        if (data.paidBy === "ORTAK") {
+          const ortakAcc = await tx.account.findFirst({
+            where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Ortak" } }, { name: { contains: "2." } }] }
+          }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK" } });
+          if (ortakAcc) targetAccountId = ortakAcc.id;
+        } else if (data.paidBy === "BIZ") {
+          const bizAcc = await tx.account.findFirst({
+            where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Firmamız" } }, { name: { contains: "1." } }] }
+          }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK", NOT: { name: { contains: "Ortak" } } } });
+          if (bizAcc) targetAccountId = bizAcc.id;
+        } else if (data.paidBy === "ORTAK_KASA") {
+          const merkezAcc = await tx.account.findFirst({
+            where: { isActive: true, type: "KASA", OR: [{ name: { contains: "Merkez" } }, { name: { contains: "Havuz" } }] }
+          }) || await tx.account.findFirst({ where: { isActive: true, type: "KASA" } });
+          if (merkezAcc) targetAccountId = merkezAcc.id;
+        }
+        if (targetAccountId) {
+          await tx.expense.update({ where: { id: expense.id }, data: { accountId: targetAccountId } });
+        }
+      }
+
+      if (targetAccountId) {
+        const acc = await tx.account.findUnique({ where: { id: targetAccountId } });
         if (acc) {
           const amt = data.amount ? parseFloat(data.amount) : 0;
           const isPartner = acc.type === "ORTAK";
@@ -196,9 +219,32 @@ export async function updateExpense(id: string, data: any) {
         });
       }
 
-      // 4. Yeni bir hesap seçildiyse, yeni hesabın bakiyesini güncelle ve hareket oluştur
-      if (data.accountId) {
-        const acc = await tx.account.findUnique({ where: { id: data.accountId } });
+      // 4. Yeni bir hesap seçildiyse (veya paidBy üzerinden otomatik bulunduysa), yeni hesabın bakiyesini güncelle ve hareket oluştur
+      let targetAccountId = data.accountId;
+      if (!targetAccountId && data.paidBy) {
+        if (data.paidBy === "ORTAK") {
+          const ortakAcc = await tx.account.findFirst({
+            where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Ortak" } }, { name: { contains: "2." } }] }
+          }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK" } });
+          if (ortakAcc) targetAccountId = ortakAcc.id;
+        } else if (data.paidBy === "BIZ") {
+          const bizAcc = await tx.account.findFirst({
+            where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Firmamız" } }, { name: { contains: "1." } }] }
+          }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK", NOT: { name: { contains: "Ortak" } } } });
+          if (bizAcc) targetAccountId = bizAcc.id;
+        } else if (data.paidBy === "ORTAK_KASA") {
+          const merkezAcc = await tx.account.findFirst({
+            where: { isActive: true, type: "KASA", OR: [{ name: { contains: "Merkez" } }, { name: { contains: "Havuz" } }] }
+          }) || await tx.account.findFirst({ where: { isActive: true, type: "KASA" } });
+          if (merkezAcc) targetAccountId = merkezAcc.id;
+        }
+        if (targetAccountId) {
+          await tx.expense.update({ where: { id: expense.id }, data: { accountId: targetAccountId } });
+        }
+      }
+
+      if (targetAccountId) {
+        const acc = await tx.account.findUnique({ where: { id: targetAccountId } });
         if (acc) {
           const amt = data.amount ? parseFloat(data.amount) : 0;
           const isPartner = acc.type === "ORTAK";

@@ -271,13 +271,13 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
                   onClick={() => {
                     let newAccId = formData.accountId;
                     if (opt.value === "ORTAK") {
-                      const ortakAcc = accounts?.find(a => a.type === "ORTAK" || a.name.toLowerCase().includes("ortak firma") || a.name.includes("2."));
+                      const ortakAcc = accounts?.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes("ortak") || a.name.includes("2."))) || accounts?.find(a => a.type === "ORTAK");
                       if (ortakAcc) newAccId = ortakAcc.id;
                     } else if (opt.value === "ORTAK_KASA") {
-                      const merkezAcc = accounts?.find(a => a.name.toLowerCase().includes("merkez") || a.type === "KASA");
+                      const merkezAcc = accounts?.find(a => a.type === "KASA" && (a.name.toLowerCase().includes("merkez") || a.name.toLowerCase().includes("havuz"))) || accounts?.find(a => a.type === "KASA");
                       if (merkezAcc) newAccId = merkezAcc.id;
                     } else if (opt.value === "BIZ") {
-                      const bizAcc = accounts?.find(a => a.name.toLowerCase().includes("firmamız") || a.name.includes("1.") || a.type === "BANKA");
+                      const bizAcc = accounts?.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes("firmamız") || a.name.includes("1."))) || accounts?.find(a => a.type === "ORTAK" && !a.name.toLowerCase().includes("ortak"));
                       if (bizAcc) newAccId = bizAcc.id;
                     }
                     setFormData({ ...formData, paidBy: opt.value, accountId: newAccId });
