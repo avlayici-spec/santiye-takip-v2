@@ -146,9 +146,10 @@ export default function ClientPage({
   const partnerShareRate = activeSite?.isJointVenture ? (activeSite.partnerShare || 50) : 50;
   const partnerName = activeSite?.partnerName || "Ortak Firma";
 
-  // Toplam harcamada hissemize düşen sorumluluk ve fark
-  const ourTargetExpense = (totalAmount * ourShareRate) / 100;
-  const partnerTargetExpense = (totalAmount * partnerShareRate) / 100;
+  // Mahsuplaşma ve sorumluluk hesaplamasında Merkez TL Kasası harcamaları (havuz) hariç tutulur, sadece tarafların doğrudan cebinden ödediği tutarlar dikkate alınır
+  const totalPartnerDirectPaid = bizPaidAmount + ortakPaidAmount;
+  const ourTargetExpense = (totalPartnerDirectPaid * ourShareRate) / 100;
+  const partnerTargetExpense = (totalPartnerDirectPaid * partnerShareRate) / 100;
   const balanceDiff = bizPaidAmount - ourTargetExpense; // >0 ise biz fazla ödedik (ortağın bize borcu var)
 
   return (
