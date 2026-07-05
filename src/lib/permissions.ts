@@ -88,7 +88,7 @@ export const MODULES: ModuleDef[] = [
   },
   {
     key: "finans",
-    label: "Nakit Akışı",
+    label: "Kasa/Banka",
     href: "/finans",
     icon: "Wallet",
     hasEdit: false,
