@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -12,6 +13,7 @@ import {
   Briefcase,
   Settings,
   X,
+  Menu,
   FileText,
   Wrench,
   Shield,
@@ -50,6 +52,7 @@ export function Sidebar({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   // Kullanıcının görebileceği menü öğeleri (Ayarlar alt alanda gösterildiği için ana listeden çıkarılıyor)
   const visibleModules = MODULES.filter((mod) => {
@@ -68,10 +71,16 @@ export function Sidebar({
     router.push("/login");
   }
 
-  return (
+  function handleNavClick() {
+    setMobileOpen(false);
+    if (onClose) onClose();
+  }
+
+  const sidebarContent = (isMobileDrawer = false) => (
     <aside
       className={cn(
-        "flex flex-col w-64 bg-white border-r border-slate-100 h-screen sticky top-0",
+        "flex flex-col w-64 bg-white border-r border-slate-100 h-screen",
+        isMobileDrawer ? "fixed inset-y-0 left-0 z-50 shadow-2xl" : "sticky top-0 hidden lg:flex",
         className
       )}
     >
@@ -88,9 +97,12 @@ export function Sidebar({
             {companyName || "İnşaatTakip"}
           </span>
         </div>
-        {onClose && (
+        {(isMobileDrawer || onClose) && (
           <button
-            onClick={onClose}
+            onClick={() => {
+              setMobileOpen(false);
+              if (onClose) onClose();
+            }}
             className="lg:hidden p-2 text-slate-500 hover:bg-slate-100 rounded-full"
           >
             <X size={20} />
@@ -103,6 +115,7 @@ export function Sidebar({
         {/* Ana Sayfa her zaman görünür */}
         <Link
           href="/"
+          onClick={handleNavClick}
           className={cn("sidebar-link", pathname === "/" && "active")}
         >
           <LayoutDashboard size={20} />
@@ -116,6 +129,7 @@ export function Sidebar({
             <Link
               key={mod.href}
               href={mod.href}
+              onClick={handleNavClick}
               className={cn("sidebar-link", isActive && "active")}
             >
               <Icon size={20} />
@@ -140,6 +154,7 @@ export function Sidebar({
           })()) && (
           <Link
             href="/ayarlar"
+            onClick={handleNavClick}
             className={cn(
               "sidebar-link",
               pathname === "/ayarlar" && "active"
@@ -154,6 +169,7 @@ export function Sidebar({
         {sessionUser?.isAdmin && (
           <Link
             href="/kullanicilar"
+            onClick={handleNavClick}
             className={cn(
               "sidebar-link",
               pathname === "/kullanicilar" && "active"
@@ -217,5 +233,43 @@ export function Sidebar({
         </div>
       </div>
     </aside>
+  );
+
+  return (
+    <>
+      {/* Mobil / Tablet Üst Menü Çubuğu */}
+      <header className="lg:hidden sticky top-0 z-40 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-sm print:hidden">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 bg-slate-900 rounded-lg flex items-center justify-center shrink-0">
+            <Building2 className="w-5 h-5 text-white" />
+          </div>
+          <span className="font-bold text-base tracking-tight text-slate-900 truncate max-w-[200px]">
+            {companyName || "İnşaatTakip"}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          className="p-2 text-slate-700 hover:bg-slate-100 rounded-xl transition-colors"
+          aria-label="Menüyü Aç"
+        >
+          <Menu size={22} />
+        </button>
+      </header>
+
+      {/* Mobil / Tablet Açılır Menü (Drawer) */}
+      {mobileOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+            onClick={() => setMobileOpen(false)}
+          />
+          {sidebarContent(true)}
+        </div>
+      )}
+
+      {/* Masaüstü Sol Menü */}
+      {sidebarContent(false)}
+    </>
   );
 }

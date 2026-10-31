@@ -75,7 +75,8 @@ export async function createSite(data: {
         } : undefined
       },
       include: {
-        projects: true
+        projects: true,
+        expenses: true
       }
     });
 
@@ -96,6 +97,7 @@ export async function createSite(data: {
     revalidatePath("/finans");
     revalidatePath("/giderler");
     revalidatePath("/santiyeler");
+    revalidatePath("/projeler");
     revalidatePath("/");
     return { success: true, site };
   } catch (error: any) {
@@ -128,6 +130,26 @@ export async function updateSite(
     const session = await auth();
     if (!session) return { success: false, error: "Yetkisiz işlem." };
 
+    const model = data.constructionModel || "ARSA_BIZIM";
+    const landownerShareVal = data.landownerShare ? parseFloat(data.landownerShare as any) : null;
+    const isJV = data.isJointVenture || false;
+    const partnerNameVal = data.partnerName || null;
+    const ourShareVal = data.ourShare !== undefined ? parseFloat(data.ourShare as any) : 100;
+    const partnerShareVal = data.partnerShare !== undefined ? parseFloat(data.partnerShare as any) : 0;
+
+    // Alt blokların (Project) ortaklık ve yapım modeli bilgilerini şantiye ile senkronize et
+    await prisma.project.updateMany({
+      where: { siteId: id },
+      data: {
+        constructionModel: model,
+        landownerShare: landownerShareVal,
+        isJointVenture: isJV,
+        partnerName: partnerNameVal,
+        ourShare: ourShareVal,
+        partnerShare: partnerShareVal,
+      }
+    });
+
     const site = await prisma.site.update({
       where: { id },
       data: {
@@ -141,24 +163,28 @@ export async function updateSite(
         island: data.island || null,
         parcel: data.parcel || null,
         areaSize: data.areaSize ? parseFloat(data.areaSize as any) : null,
-        constructionModel: data.constructionModel || "ARSA_BIZIM",
-        landownerShare: data.landownerShare ? parseFloat(data.landownerShare as any) : null,
-        isJointVenture: data.isJointVenture || false,
-        partnerName: data.partnerName || null,
-        ourShare: data.ourShare !== undefined ? parseFloat(data.ourShare as any) : 100,
-        partnerShare: data.partnerShare !== undefined ? parseFloat(data.partnerShare as any) : 0,
+        constructionModel: model,
+        landownerShare: landownerShareVal,
+        isJointVenture: isJV,
+        partnerName: partnerNameVal,
+        ourShare: ourShareVal,
+        partnerShare: partnerShareVal,
       },
+      include: {
+        projects: true,
+        expenses: true
+      }
     });
 
-    if (data.isJointVenture && data.partnerName && data.partnerName.trim() !== "" && data.partnerName !== "Ortak Firma") {
-      const existingAcc = await prisma.account.findFirst({ where: { type: "ORTAK", name: data.partnerName } });
+    if (isJV && partnerNameVal && partnerNameVal.trim() !== "" && partnerNameVal !== "Ortak Firma") {
+      const existingAcc = await prisma.account.findFirst({ where: { type: "ORTAK", name: partnerNameVal } });
       if (!existingAcc) {
         const genericOrtakAcc = await prisma.account.findFirst({ where: { type: "ORTAK", name: "Ortak Firma" } });
         if (genericOrtakAcc) {
-          await prisma.account.update({ where: { id: genericOrtakAcc.id }, data: { name: data.partnerName } });
+          await prisma.account.update({ where: { id: genericOrtakAcc.id }, data: { name: partnerNameVal } });
         } else {
           await prisma.account.create({
-            data: { name: data.partnerName, type: "ORTAK", currency: "TL", initialBalance: 0, currentBalance: 0 }
+            data: { name: partnerNameVal, type: "ORTAK", currency: "TL", initialBalance: 0, currentBalance: 0 }
           });
         }
       }
@@ -167,6 +193,8 @@ export async function updateSite(
     revalidatePath("/finans");
     revalidatePath("/giderler");
     revalidatePath("/santiyeler");
+    revalidatePath("/projeler");
+    revalidatePath("/analiz");
     revalidatePath("/");
     return { success: true, site };
   } catch (error: any) {
@@ -196,6 +224,8 @@ export async function deleteSite(id: string) {
     await prisma.site.delete({ where: { id } });
 
     revalidatePath("/santiyeler");
+    revalidatePath("/projeler");
+    revalidatePath("/");
     return { success: true };
   } catch (error: any) {
     return { success: false, error: error.message };

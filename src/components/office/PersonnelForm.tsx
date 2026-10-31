@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, Save, User, MapPin, Briefcase, Banknote } from "lucide-react";
+import { X, Save, User, MapPin, Briefcase, Banknote, ShieldCheck } from "lucide-react";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
 export function PersonnelForm({ personnel, onClose, onSave }: { 
@@ -13,6 +13,9 @@ export function PersonnelForm({ personnel, onClose, onSave }: {
     personnel
       ? {
           ...personnel,
+          phone: personnel.phone || "",
+          email: personnel.email || "",
+          address: personnel.address || "",
           baseSalary: personnel.salary?.toString() || "",
           insurancePremium: personnel.insurancePremium?.toString() || "",
           startDate: personnel.startDate ? new Date(personnel.startDate).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
@@ -128,9 +131,21 @@ export function PersonnelForm({ personnel, onClose, onSave }: {
               <label className="text-sm font-bold text-slate-700">Telefon</label>
               <input
                 type="tel"
+                placeholder="Örn: 0532 111 22 33"
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-semibold"
                 value={formData.phone}
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-bold text-slate-700">E-Posta (Opsiyonel)</label>
+              <input
+                type="email"
+                placeholder="Örn: personel@firma.com"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-semibold"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
               />
             </div>
 
@@ -148,7 +163,7 @@ export function PersonnelForm({ personnel, onClose, onSave }: {
               Maaş ve Özlük Hakları
             </div>
 
-            <div className="space-y-2 md:col-span-2">
+            <div className="space-y-2">
               <label className="text-sm font-bold text-slate-700 flex items-center gap-1.5"><Banknote size={14} className="text-slate-400"/> Net Maaş (Aylık)</label>
               <div className="relative">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₺</span>
@@ -156,9 +171,26 @@ export function PersonnelForm({ personnel, onClose, onSave }: {
                   type="number"
                   required
                   min="0"
+                  step="0.01"
                   className="w-full pl-8 pr-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-black text-slate-900 text-lg"
                   value={formData.baseSalary}
                   onChange={(e) => setFormData({ ...formData, baseSalary: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-bold text-slate-700 flex items-center gap-1.5"><ShieldCheck size={14} className="text-slate-400"/> SGK Prim Gideri (Aylık)</label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₺</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="0"
+                  className="w-full pl-8 pr-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-black text-slate-900 text-lg"
+                  value={formData.insurancePremium}
+                  onChange={(e) => setFormData({ ...formData, insurancePremium: e.target.value })}
                 />
               </div>
             </div>

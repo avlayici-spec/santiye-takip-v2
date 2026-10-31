@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { auth } from "@/auth";
 
 // 1. Kasaları ve Banka Hesaplarını Getir (Yoksa varsayılanları oluştur)
 export async function getAccounts() {
@@ -35,7 +36,6 @@ export async function getAccounts() {
     }
 
     // --- 0. ŞANTİYE ORTAK ÜNVAN SENKRONİZASYONU ---
-    // Eğer şantiyelerde tanımlı gerçek bir ortak firma ünvanı (partnerName) varsa ve kasada hala "Ortak Firma" genel adı duruyorsa adını otomatik güncelle
     const jvSite = await prisma.site.findFirst({
       where: { isJointVenture: true, partnerName: { not: null } }
     });
@@ -56,9 +56,15 @@ export async function getAccounts() {
     }
 
     // --- OTOMATİK EKSİK BAĞLANTI TAMAMLAMA VE CARİ SENKRONİZASYONU ---
-    // 1. accountId'si null olan şantiye/ofis giderlerini ilgili hesaplarla eşleştir ve bakiyeye yansıt
+    // 1. accountId'si null olan (ve onay bekleyen taşeron hakedişi OLMAYAN) giderleri ilgili hesaplarla eşleştir
     const unlinkedExpenses = await prisma.expense.findMany({
-      where: { accountId: null }
+      where: {
+        accountId: null,
+        OR: [
+          { subcontractorPayment: { is: null } },
+          { subcontractorPayment: { status: "ODENDI" } }
+        ]
+      }
     });
 
     if (unlinkedExpenses.length > 0) {
@@ -67,7 +73,7 @@ export async function getAccounts() {
       const merkezAccount = accounts.find(a => a.type === "KASA" && (a.name.toLowerCase().includes("merkez") || a.name.toLowerCase().includes("havuz"))) || accounts.find(a => a.type === "KASA");
 
       for (const exp of unlinkedExpenses) {
-        let targetAccId = null;
+        let targetAccId: string | null = null;
         let isPartner = false;
         if (exp.paidBy === "ORTAK" && ortakAccount) {
           targetAccId = ortakAccount.id;
@@ -100,8 +106,8 @@ export async function getAccounts() {
                 accountId: targetAccId,
                 type: "GIDER",
                 amount: exp.amount,
-                category: "SANTIYE_GIDERI",
-                description: exp.description || "Şantiye Gideri",
+                category: exp.expenseType === "OFIS" ? "OFIS_GIDERI" : "SANTIYE_GIDERI",
+                description: exp.description || (exp.expenseType === "OFIS" ? "Ofis Gideri" : "Şantiye Gideri"),
                 date: exp.date ? new Date(exp.date) : new Date(),
                 expenseId: exp.id
               }
@@ -116,59 +122,18 @@ export async function getAccounts() {
       });
     }
 
-    // 2. Hatalı eşleşmiş (ör. Firmamız ödemesi banka hesabına bağlanmışsa) kayıtları düzelt
-    const mismatchedExpenses = await prisma.expense.findMany({
+    // 2. Kasa veya Banka hesabına bağlı olduğu halde paidBy alanı "BIZ" kalmış giderlerin paidBy etiketini "ORTAK_KASA" olarak senkronize et (hesabını değiştirmeden)
+    await prisma.expense.updateMany({
       where: {
-        OR: [
-          { paidBy: "BIZ", account: { type: { not: "ORTAK" } } },
-          { paidBy: "ORTAK", account: { type: { not: "ORTAK" } } }
-        ]
+        paidBy: { in: ["BIZ", "ORTAK"] },
+        account: {
+          type: { in: ["KASA", "BANKA", "POS"] }
+        }
       },
-      include: { account: true }
-    });
-
-    if (mismatchedExpenses.length > 0) {
-      const bizAccount = accounts.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes("firmamız") || a.name.includes("1."))) || accounts.find(a => a.type === "ORTAK" && !a.name.toLowerCase().includes("ortak"));
-      const ortakAccount = accounts.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes("ortak") || a.name.includes("2."))) || accounts.find(a => a.type === "ORTAK");
-
-      for (const exp of mismatchedExpenses) {
-        if (exp.accountId && exp.account) {
-          await prisma.account.update({
-            where: { id: exp.accountId },
-            data: { currentBalance: { increment: exp.amount } }
-          });
-          await prisma.transaction.deleteMany({ where: { expenseId: exp.id } });
-        }
-
-        let targetAccId = null;
-        if (exp.paidBy === "ORTAK" && ortakAccount) targetAccId = ortakAccount.id;
-        else if (exp.paidBy === "BIZ" && bizAccount) targetAccId = bizAccount.id;
-
-        if (targetAccId) {
-          await prisma.expense.update({ where: { id: exp.id }, data: { accountId: targetAccId } });
-          await prisma.account.update({
-            where: { id: targetAccId },
-            data: { currentBalance: { increment: exp.amount } }
-          });
-          await prisma.transaction.create({
-            data: {
-              accountId: targetAccId,
-              type: "GIDER",
-              amount: exp.amount,
-              category: "SANTIYE_GIDERI",
-              description: exp.description || "Şantiye Gideri",
-              date: exp.date ? new Date(exp.date) : new Date(),
-              expenseId: exp.id
-            }
-          });
-        }
+      data: {
+        paidBy: "ORTAK_KASA"
       }
-
-      accounts = await prisma.account.findMany({
-        where: { isActive: true },
-        orderBy: [{ type: "asc" }, { name: "asc" }]
-      });
-    }
+    });
 
     // Özet bilgileri hesapla
     const totalCashTL = accounts
@@ -210,6 +175,9 @@ export async function createAccount(data: {
   branchName?: string;
 }) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const initBal = data.initialBalance || 0;
     const account = await prisma.account.create({
       data: {
@@ -256,6 +224,9 @@ export async function updateAccount(id: string, data: {
   branchName?: string;
 }) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const account = await prisma.account.update({
       where: { id },
       data: {
@@ -279,6 +250,9 @@ export async function updateAccount(id: string, data: {
 // 4. Hesap Sil veya Pasif Yap
 export async function deleteAccount(id: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const txCount = await prisma.transaction.count({
       where: { accountId: id }
     });
@@ -369,21 +343,26 @@ export async function createManualTransaction(data: {
   partnerAccountId?: string; // Eğer "ORTAK_SERMAYESI" veya "ORTAK_CEKIMI" ise
 }) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const amt = parseFloat(data.amount.toString());
     if (isNaN(amt) || amt <= 0) {
       return { success: false, error: "Geçerli bir tutar giriniz." };
     }
 
     await prisma.$transaction(async (tx) => {
+      const txDate = data.date ? new Date(data.date) : new Date();
+
       // 1. Ana hesaba hareketi ekle
-      await tx.transaction.create({
+      const mainTx = await tx.transaction.create({
         data: {
           accountId: data.accountId,
           type: data.type,
           amount: amt,
           category: data.category,
           description: data.description || null,
-          date: data.date ? new Date(data.date) : new Date()
+          date: txDate
         }
       });
 
@@ -404,15 +383,21 @@ export async function createManualTransaction(data: {
           ? `Kasaya Sermaye Girişi (${data.description || ""})` 
           : `Kasadan Kar/Para Çekimi (${data.description || ""})`;
 
-        await tx.transaction.create({
+        const partnerTx = await tx.transaction.create({
           data: {
             accountId: data.partnerAccountId,
             type: partnerTxType,
             amount: amt,
             category: "ORTAK_SERMAYE",
             description: partnerDesc,
-            date: data.date ? new Date(data.date) : new Date()
+            date: txDate,
+            transferPairId: mainTx.id
           }
+        });
+
+        await tx.transaction.update({
+          where: { id: mainTx.id },
+          data: { transferPairId: partnerTx.id }
         });
 
         // Ortağın katkı bakiyesini güncelle (Sermaye koyduysa +, Çektiyse -)
@@ -445,6 +430,9 @@ export async function transferMoney(data: {
   date?: string;
 }) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const amt = parseFloat(data.amount.toString());
     if (isNaN(amt) || amt <= 0) {
       return { success: false, error: "Geçerli bir tutar giriniz." };
@@ -513,5 +501,59 @@ export async function transferMoney(data: {
   } catch (error: any) {
     console.error("Error transferring money:", error);
     return { success: false, error: error.message || "Transfer yapılamadı." };
+  }
+}
+
+// 8. Manuel İşlem veya Transfer Hareketi Sil / İptal Et
+export async function deleteTransaction(id: string) {
+  try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
+    await prisma.$transaction(async (tx) => {
+      const targetTx = await tx.transaction.findUnique({
+        where: { id },
+        include: { account: true }
+      });
+
+      if (!targetTx) {
+        throw new Error("İşlem bulunamadı.");
+      }
+
+      if (targetTx.expenseId || targetTx.paymentPlanId) {
+        throw new Error("Gider veya satış taksidine bağlı hareketler ilgili modülden silinmelidir.");
+      }
+
+      const revertSingleTx = async (t: any) => {
+        const isIncrease = t.type === "GELIR" || t.type === "TRANSFER_GIRIS";
+        await tx.account.update({
+          where: { id: t.accountId },
+          data: {
+            currentBalance: {
+              [isIncrease ? "decrement" : "increment"]: t.amount
+            }
+          }
+        });
+        await tx.transaction.delete({ where: { id: t.id } });
+      };
+
+      if (targetTx.transferPairId) {
+        const pairTx = await tx.transaction.findUnique({
+          where: { id: targetTx.transferPairId }
+        });
+        if (pairTx) {
+          await revertSingleTx(pairTx);
+        }
+      }
+
+      await revertSingleTx(targetTx);
+    });
+
+    revalidatePath("/finans");
+    revalidatePath("/");
+    return { success: true };
+  } catch (error: any) {
+    console.error("Error deleting transaction:", error);
+    return { success: false, error: error.message || "İşlem silinemedi." };
   }
 }

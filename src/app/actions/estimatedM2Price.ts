@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { auth } from "@/auth";
 
 export async function getEstimatedM2Prices() {
   try {
@@ -20,6 +21,9 @@ export async function getEstimatedM2Prices() {
 
 export async function updateEstimatedM2Price(year: number, type: string, price: number) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const record = await prisma.estimatedM2Price.upsert({
       where: {
         year_type: { year, type }
@@ -44,6 +48,9 @@ export async function updateEstimatedM2Price(year: number, type: string, price: 
 
 export async function deleteEstimatedM2Price(id: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     await prisma.estimatedM2Price.delete({
       where: { id }
     });

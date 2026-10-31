@@ -1,28 +1,23 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { 
   Wallet, 
   TrendingUp, 
-  TrendingDown, 
   AlertTriangle,
   HardHat,
   Briefcase,
-  Building2,
   Users,
   ArrowRightLeft,
   Plus,
   Trash2,
   Edit,
   Filter,
-  Calendar,
-  DollarSign,
   CheckCircle2,
   ArrowUpRight,
   ArrowDownRight,
   FileText,
-  RefreshCw,
-  CreditCard,
   Landmark,
   PiggyBank,
   X
@@ -39,7 +34,7 @@ import {
   Legend,
   ResponsiveContainer
 } from "recharts";
-import { createAccount, updateAccount, deleteAccount, createManualTransaction, transferMoney } from "@/app/actions/kasa";
+import { createAccount, updateAccount, deleteAccount, createManualTransaction, transferMoney, deleteTransaction } from "@/app/actions/kasa";
 
 export default function ClientPage({ 
   initialData, 
@@ -52,6 +47,7 @@ export default function ClientPage({
   initialSummary?: any;
   initialTransactions?: any[];
 }) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<"accounts" | "partners" | "transactions" | "transfer" | "forecast">("accounts");
   
   // Modals state
@@ -162,6 +158,7 @@ export default function ClientPage({
       setShowAddAccountModal(false);
       setEditingAccount(null);
       resetAccForm();
+      router.refresh();
     } catch (err: any) {
       setErrorMsg(err.message || "Bir hata oluştu.");
     } finally {
@@ -199,6 +196,7 @@ export default function ClientPage({
       setSuccessMsg("Transfer başarıyla gerçekleştirildi!");
       setTransferAmount("");
       setTransferDesc("");
+      router.refresh();
     } catch (err: any) {
       setErrorMsg(err.message || "Transfer yapılamadı.");
     } finally {
@@ -228,6 +226,7 @@ export default function ClientPage({
       setSuccessMsg("İşlem başarıyla kaydedildi!");
       setManualAmount("");
       setManualDesc("");
+      router.refresh();
     } catch (err: any) {
       setErrorMsg(err.message || "İşlem kaydedilemedi.");
     } finally {
@@ -238,7 +237,24 @@ export default function ClientPage({
   async function handleDeleteAccount(id: string) {
     if (!confirm("Bu hesabı silmek veya pasif duruma getirmek istediğinize emin misiniz?")) return;
     setLoading(true);
-    await deleteAccount(id);
+    const res = await deleteAccount(id);
+    if (!res.success && res.error) {
+      alert(res.error);
+    } else {
+      router.refresh();
+    }
+    setLoading(false);
+  }
+
+  async function handleDeleteTransaction(id: string) {
+    if (!confirm("Bu manuel işlemi / transferi iptal edip silmek istediğinize emin misiniz? Hesap bakiyeleri otomatik düzeltilecektir.")) return;
+    setLoading(true);
+    const res = await deleteTransaction(id);
+    if (!res.success) {
+      alert(res.error || "İşlem silinemedi.");
+    } else {
+      router.refresh();
+    }
     setLoading(false);
   }
 
@@ -637,11 +653,13 @@ export default function ClientPage({
                     <th className="p-4 text-xs font-black text-slate-500 uppercase tracking-wider">İşlem Türü & Kategori</th>
                     <th className="p-4 text-xs font-black text-slate-500 uppercase tracking-wider">Açıklama / Proje</th>
                     <th className="p-4 text-xs font-black text-slate-500 uppercase tracking-wider text-right">Tutar</th>
+                    <th className="p-4 text-xs font-black text-slate-500 uppercase tracking-wider text-right">İşlem</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm font-medium text-slate-700">
                   {filteredTransactions.map((tx) => {
                     const isIncome = tx.type === "GELIR" || tx.type === "TRANSFER_GIRIS";
+                    const canDeleteManual = !tx.expenseId && !tx.paymentPlanId;
                     return (
                       <tr key={tx.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="p-4 whitespace-nowrap text-slate-500 font-mono text-xs">
@@ -680,12 +698,26 @@ export default function ClientPage({
                         <td className={`p-4 text-right font-black whitespace-nowrap ${isIncome ? "text-emerald-600" : "text-red-600"}`}>
                           {isIncome ? "+" : "-"}{formatCurrency(tx.amount)}
                         </td>
+                        <td className="p-4 text-right whitespace-nowrap">
+                          {canDeleteManual ? (
+                            <button
+                              onClick={() => handleDeleteTransaction(tx.id)}
+                              disabled={loading}
+                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
+                              title="Manuel İşlemi / Transferi İptal Et ve Sil"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 font-bold">Modül Kaydı</span>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}
                   {filteredTransactions.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="p-8 text-center text-slate-400 font-medium">
+                      <td colSpan={6} className="p-8 text-center text-slate-400 font-medium">
                         Seçilen kriterlere uygun işlem hareketi bulunamadı.
                       </td>
                     </tr>
@@ -909,7 +941,7 @@ export default function ClientPage({
         </div>
       )}
 
-      {/* SEKME 5: NAKİT AKIŞ PROJEKSİYONU (Eski Tahmin Sayfası) */}
+      {/* SEKME 5: NAKİT AKIŞ PROJEKSİYONU */}
       {activeTab === "forecast" && (
         <div className="space-y-8 animate-in fade-in duration-200">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { auth } from "@/auth";
 
 function getUTCDayDifference(d1: Date, d2: Date): number {
   const utc1 = Date.UTC(d1.getUTCFullYear(), d1.getUTCMonth(), d1.getUTCDate());
@@ -33,20 +34,24 @@ export async function getStaff() {
 
 export async function createStaff(data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const salaryVal = parseFloat(data.salary || data.baseSalary) || 0;
     const premiumVal = parseFloat(data.insurancePremium) || 0;
     const startDateObj = data.startDate ? new Date(data.startDate) : new Date();
     const endDateObj = data.endDate ? new Date(data.endDate) : null;
 
-    const staff = await prisma.staff.create({
+    const created = await prisma.staff.create({
       data: {
         firstName: data.firstName,
         lastName: data.lastName,
         title: data.title,
         salary: salaryVal,
         insurancePremium: premiumVal,
-        phone: data.phone,
-        address: data.address,
+        phone: data.phone || null,
+        email: data.email || null,
+        address: data.address || null,
         startDate: startDateObj,
         endDate: endDateObj
       }
@@ -57,7 +62,6 @@ export async function createStaff(data: any) {
     
     const year = startDateObj.getUTCFullYear();
     const month = startDateObj.getUTCMonth() + 1;
-    const periodStart = new Date(Date.UTC(year, month - 1, 1));
     const periodEnd = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
     const totalDaysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
     
@@ -76,12 +80,25 @@ export async function createStaff(data: any) {
 
     await prisma.staffAccrual.create({
       data: {
-        staffId: staff.id,
+        staffId: created.id,
         period: periodStr,
         salary: finalSalary,
         insurancePremium: finalPremium
       }
     }).catch(err => console.error("Initial accrual already exists:", err));
+
+    const staff = await prisma.staff.findUnique({
+      where: { id: created.id },
+      include: {
+        accruals: {
+          include: { payments: true },
+          orderBy: { period: "desc" }
+        },
+        payments: {
+          orderBy: { date: "desc" }
+        }
+      }
+    });
 
     revalidatePath("/ofis");
     return { success: true, staff };
@@ -93,6 +110,9 @@ export async function createStaff(data: any) {
 
 export async function updateStaff(id: string, data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const salaryVal = parseFloat(data.salary || data.baseSalary) || 0;
     const premiumVal = parseFloat(data.insurancePremium) || 0;
     const startDateObj = data.startDate ? new Date(data.startDate) : undefined;
@@ -106,10 +126,20 @@ export async function updateStaff(id: string, data: any) {
         title: data.title,
         salary: salaryVal,
         insurancePremium: premiumVal,
-        phone: data.phone,
-        address: data.address,
+        phone: data.phone || null,
+        email: data.email || null,
+        address: data.address || null,
         startDate: startDateObj,
         endDate: endDateObj
+      },
+      include: {
+        accruals: {
+          include: { payments: true },
+          orderBy: { period: "desc" }
+        },
+        payments: {
+          orderBy: { date: "desc" }
+        }
       }
     });
     revalidatePath("/ofis");
@@ -122,6 +152,9 @@ export async function updateStaff(id: string, data: any) {
 
 export async function deleteStaff(id: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     await prisma.staff.delete({
       where: { id }
     });
@@ -135,7 +168,9 @@ export async function deleteStaff(id: string) {
 
 export async function bulkGenerateAccruals(period: string) {
   try {
-    // Check if any accruals exist for this period to prevent double accrual generation
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const existingCount = await prisma.staffAccrual.count({
       where: { period: period }
     });
@@ -164,19 +199,14 @@ export async function bulkGenerateAccruals(period: string) {
       const staffStart = new Date(staff.startDate);
       const staffEnd = staff.endDate ? new Date(staff.endDate) : null;
       
-      // Eğer işe giriş tarihi bu dönemin sonundan sonraysa, henüz başlamamıştır.
       if (staffStart > periodEnd) continue;
-      
-      // Eğer işten çıkış tarihi bu dönemin başlangıcından önceyse, zaten ayrılmıştır.
       if (staffEnd !== null && staffEnd < periodStart) continue;
       
-      // Dönem içindeki aktif çalışma günlerini hesapla
       const effStart = staffStart < periodStart ? periodStart : staffStart;
       const effEnd = (staffEnd === null || staffEnd > periodEnd) ? periodEnd : staffEnd;
       
       const workedDays = Math.max(0, getUTCDayDifference(effEnd, effStart) + 1);
       
-      // Tam ay mı yoksa kısmi çalışma mı?
       let salaryVal = staff.salary;
       let premiumVal = staff.insurancePremium;
       

@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Building2, Plus, MapPin, Edit3, ArrowUpRight, Calendar, Trash2, AlertTriangle } from "lucide-react";
+import { Building2, Plus, MapPin, Edit3, ArrowUpRight, Trash2, AlertTriangle } from "lucide-react";
 import { SiteForm } from "@/components/projects/SiteForm";
-import { formatDate } from "@/lib/utils";
 import { createSite, updateSite, deleteSite } from "@/app/actions/site";
 
 export default function ClientPage({ 
@@ -31,8 +30,8 @@ export default function ClientPage({
         }
       } else {
         const result = await createSite(data);
-        if (result.success) {
-          setSites([{ ...result.site, projects: [], expenses: [] }, ...sites]);
+        if (result.success && result.site) {
+          setSites([{ ...result.site, projects: result.site.projects || [], expenses: result.site.expenses || [] }, ...sites]);
         }
       }
       setIsFormOpen(false);
@@ -210,7 +209,7 @@ export default function ClientPage({
                 <p className="text-sm font-semibold text-slate-500 leading-relaxed">
                   <strong className="text-slate-900">"{siteToDelete.name}"</strong> şantiyesini silmek istediğinize emin misiniz?
                   <br />
-                  Altındaki bloklar/projeler silinmeyecek fakat şantiyesiz kalacaktır. Şantiyeye ait ortak giderler ise kalıcı olarak silinir.
+                  Veri güvenliği gereği altında blok/proje veya gider kaydı bulunan şantiyeler silinemez (önce bağlı blokları ve giderleri kaldırmanız gerekir).
                 </p>
               </div>
               <div className="flex gap-3 pt-2">

@@ -39,13 +39,12 @@ export default async function RootLayout({
     <html lang="tr">
       <body className={inter.className}>
         <SessionProvider>
-          <div className="flex min-h-screen bg-slate-50">
+          <div className="flex flex-col lg:flex-row min-h-screen bg-slate-50">
             <Sidebar
               companyName={companyName}
-              className="hidden lg:flex"
               sessionUser={session.user as any}
             />
-            <main className="flex-1">
+            <main className="flex-1 min-w-0">
               <div className="max-w-7xl mx-auto p-4 md:p-8 lg:p-10">
                 {children}
               </div>

@@ -16,12 +16,13 @@ import {
 import { formatCurrency, formatDate, formatPhoneNumber, validatePhone } from "@/lib/utils";
 import { SaleForm } from "@/components/sales/SaleForm";
 import { SaleDetails } from "@/components/sales/SaleDetails";
-import { createSale, collectPayment, createCustomer, updateCustomer } from "@/app/actions/sale";
+import { createSale, collectPayment, payCommission, createCustomer, updateCustomer } from "@/app/actions/sale";
 
-export default function ClientPage({ initialSales, initialProjects, initialCustomers }: {
+export default function ClientPage({ initialSales, initialProjects, initialCustomers, initialAccounts = [] }: {
   initialSales: any[],
   initialProjects: any[],
-  initialCustomers: any[]
+  initialCustomers: any[],
+  initialAccounts?: any[]
 }) {
   const [projects] = useState(initialProjects);
   const [customers, setCustomers] = useState<any[]>(initialCustomers);
@@ -125,14 +126,22 @@ export default function ClientPage({ initialSales, initialProjects, initialCusto
     setIsSavingCustomer(false);
   };
 
-  const handleCollectPayment = async (saleId: string, installmentId: string) => {
-    const result = await collectPayment(installmentId);
+  const handleCollectPayment = async (saleId: string, installmentId: string, accountId?: string) => {
+    const result = await collectPayment(installmentId, accountId);
     if (result.success) {
+      const selectedAcc = initialAccounts.find(a => a.id === accountId);
       setSales(sales.map(s => {
         if (s.id === saleId) {
           const updatedPlan = s.paymentPlan.map((p: any) => {
             if (p.id === installmentId) {
-              return { ...p, isPaid: true, paidAmount: p.amount, paidDate: new Date() };
+              return { 
+                ...p, 
+                isPaid: true, 
+                paidAmount: p.amount, 
+                paidDate: new Date(),
+                accountId: accountId || p.accountId,
+                account: selectedAcc || p.account
+              };
             }
             return p;
           });
@@ -145,7 +154,31 @@ export default function ClientPage({ initialSales, initialProjects, initialCusto
         return s;
       }));
     } else {
-      alert("Ödeme tahsilatı yapılamadı.");
+      alert(result.error || "Ödeme tahsilatı yapılamadı.");
+    }
+  };
+
+  const handlePayCommission = async (saleId: string, commissionId: string, accountId?: string) => {
+    const result = await payCommission(commissionId, accountId);
+    if (result.success) {
+      setSales(sales.map(s => {
+        if (s.id === saleId) {
+          const updatedCommissions = (s.commissions || []).map((c: any) => {
+            if (c.id === commissionId) {
+              return { ...c, isPaid: true, paidDate: new Date() };
+            }
+            return c;
+          });
+          const updatedSale = { ...s, commissions: updatedCommissions };
+          if (selectedSale && selectedSale.id === saleId) {
+            setSelectedSale(updatedSale);
+          }
+          return updatedSale;
+        }
+        return s;
+      }));
+    } else {
+      alert(result.error || "Komisyon ödemesi işlenemedi.");
     }
   };
 
@@ -570,6 +603,7 @@ export default function ClientPage({ initialSales, initialProjects, initialCusto
         <SaleForm 
           projects={projects}
           customers={customers}
+          accounts={initialAccounts}
           onClose={() => setIsFormOpen(false)}
           onSave={handleSaveSale}
         />
@@ -578,8 +612,10 @@ export default function ClientPage({ initialSales, initialProjects, initialCusto
       {selectedSale && (
         <SaleDetails 
           sale={selectedSale}
+          accounts={initialAccounts}
           onClose={() => setSelectedSale(null)}
           onCollectPayment={handleCollectPayment}
+          onPayCommission={handlePayCommission}
         />
       )}
 

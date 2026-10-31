@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import {
-  Users, Plus, Edit2, Trash2, Eye, EyeOff, Shield,
+  Users, Plus, Edit2, Trash2, Shield,
   ShieldOff, Power, PowerOff, X, Save, Check,
 } from "lucide-react";
 import {
@@ -46,7 +46,6 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [form, setForm] = useState<FormData>(defaultForm());
-  const [visiblePws, setVisiblePws] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -64,7 +63,7 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
     setForm({
       name: u.name,
       username: u.username,
-      password: "", // Do not load hashed password into the edit form
+      password: "",
       jobTitle: u.jobTitle || "",
       isAdmin: u.isAdmin,
       permissions: perms,
@@ -77,12 +76,10 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
     setForm((prev) => {
       const perms = { ...prev.permissions };
       perms[key] = checked;
-      // Görüntüle kapatılınca düzenle de kapansın
       if (!checked && key.endsWith("_goruntule")) {
         const editKey = key.replace("_goruntule", "_duzenle");
         perms[editKey] = false;
       }
-      // Düzenle açılınca görüntüle de açılsın
       if (checked && key.endsWith("_duzenle")) {
         const viewKey = key.replace("_duzenle", "_goruntule");
         perms[viewKey] = true;
@@ -120,7 +117,6 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
       setError(res.error || "Bir hata oluştu.");
     } else {
       setShowModal(false);
-      // Listeyi yenile
       window.location.reload();
     }
   }
@@ -137,10 +133,6 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
     setUsers((prev) =>
       prev.map((x) => x.id === u.id ? { ...x, isActive: !x.isActive } : x)
     );
-  }
-
-  function togglePwVisible(id: string) {
-    setVisiblePws((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
   return (
@@ -204,8 +196,6 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
                   )}
                 </div>
               </div>
-
-
 
               {/* Erişim */}
               <div style={{ marginBottom: "1rem" }}>
@@ -363,7 +353,6 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
                     Modül Erişim İzinleri
                   </h3>
                   <div style={{ border: "1px solid #e2e8f0", borderRadius: 12, overflow: "hidden" }}>
-                    {/* Tablo Başlığı */}
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 110px 110px", background: "#f8fafc", padding: "0.65rem 1rem", borderBottom: "1px solid #e2e8f0" }}>
                       <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.05em" }}>Modül</div>
                       <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.05em", textAlign: "center" }}>Görüntüle</div>
@@ -380,7 +369,6 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
                         <div style={{ fontSize: "0.88rem", fontWeight: 600, color: "#374151" }}>
                           {mod.label}
                         </div>
-                        {/* Görüntüle checkbox */}
                         <div style={{ display: "flex", justifyContent: "center" }}>
                           <button
                             type="button"
@@ -396,7 +384,6 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
                             {form.permissions[mod.viewKey] && <Check size={14} color="white" strokeWidth={3} />}
                           </button>
                         </div>
-                        {/* Düzenle checkbox */}
                         <div style={{ display: "flex", justifyContent: "center" }}>
                           {mod.hasEdit ? (
                             <button
@@ -439,7 +426,6 @@ export function UsersClient({ initialUsers }: { initialUsers: User[] }) {
                 </div>
               )}
 
-              {/* Kaydet */}
               <div style={{ display: "flex", gap: "0.75rem", marginTop: "1.25rem" }}>
                 <button onClick={() => setShowModal(false)} className="btn-secondary" style={{ flex: 1 }}>
                   <X size={16} /> İptal

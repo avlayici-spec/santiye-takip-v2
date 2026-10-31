@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Plus, Trash2, Calendar, Check, AlertCircle, AlertTriangle } from "lucide-react";
+import { X, Plus, Trash2, Check, AlertCircle, AlertTriangle } from "lucide-react";
 import { formatCurrency, formatPhoneNumber, validatePhone } from "@/lib/utils";
 
-export function SaleForm({ projects, customers, onClose, onSave }: {
+export function SaleForm({ projects, customers, accounts = [], onClose, onSave }: {
   projects: any[],
   customers: any[],
+  accounts?: any[],
   onClose: () => void,
   onSave: (data: any) => void
 }) {
@@ -18,6 +19,10 @@ export function SaleForm({ projects, customers, onClose, onSave }: {
   const [selectedUnitId, setSelectedUnitId] = useState("");
   const [salePrice, setSalePrice] = useState("");
   const [saleType, setSaleType] = useState<"PESIN" | "TAKSITLI">("TAKSITLI");
+
+  const liquidAccounts = accounts.filter(a => a.type === "KASA" || a.type === "BANKA" || a.type === "POS");
+  const defaultAccId = liquidAccounts[0]?.id || accounts[0]?.id || "";
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(defaultAccId);
   
   // Komisyon bilgileri
   const [hasCommission, setHasCommission] = useState(false);
@@ -117,7 +122,6 @@ export function SaleForm({ projects, customers, onClose, onSave }: {
     const nextMonth = new Date();
     nextMonth.setMonth(nextMonth.getMonth() + installments.length);
     
-    // Kalan tutarı hesapla ve yeni taksidin varsayılan değeri yap
     const priceNum = parseFloat(salePrice) || 0;
     const installmentsTotal = installments.reduce((sum, inst) => sum + (parseFloat(inst.amount) || 0), 0);
     const remainingDiff = priceNum - installmentsTotal;
@@ -162,7 +166,7 @@ export function SaleForm({ projects, customers, onClose, onSave }: {
   // Phone Validation variables
   const isPhoneValid = customerId !== "NEW" || (validatePhone(newCustomerPhone) && newCustomerPhone.trim().length > 0);
   const isPhoneWarningVisible = customerId === "NEW" && newCustomerPhone.trim().length > 0 && !validatePhone(newCustomerPhone);
-  const isSubmitDisabled = (saleType === "TAKSITLI" && !isMatch) || !isPhoneValid;
+  const isSubmitDisabled = !selectedUnitId || priceNum <= 0 || (saleType === "TAKSITLI" && !isMatch) || !isPhoneValid;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,6 +184,7 @@ export function SaleForm({ projects, customers, onClose, onSave }: {
       floorNumber: selectedUnit?.floorNumber,
       salePrice: priceNum,
       saleType,
+      accountId: saleType === "PESIN" ? (selectedAccountId || null) : null,
       customer: customerId === "NEW" ? {
         name: newCustomerName,
         phone: newCustomerPhone,
@@ -399,6 +404,25 @@ export function SaleForm({ projects, customers, onClose, onSave }: {
               </div>
             </div>
 
+            {saleType === "PESIN" && accounts.length > 0 && (
+              <div className="space-y-2 p-3.5 bg-emerald-50/70 border border-emerald-200/70 rounded-xl animate-in fade-in duration-200">
+                <label className="text-xs font-black text-emerald-800 uppercase tracking-wider block">
+                  🏦 Peşinatın Gireceği Kasa / Banka Hesabı
+                </label>
+                <select
+                  className="w-full px-3 py-2 rounded-lg border border-emerald-200 focus:outline-none focus:ring-2 focus:ring-emerald-900/10 focus:border-emerald-600 bg-white text-xs font-bold text-slate-800"
+                  value={selectedAccountId}
+                  onChange={(e) => setSelectedAccountId(e.target.value)}
+                >
+                  {(liquidAccounts.length > 0 ? liquidAccounts : accounts).map((acc: any) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name} ({acc.type}) — Bakiye: {formatCurrency(acc.currentBalance)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {saleType === "TAKSITLI" && (
               <div className="space-y-4 pt-2">
                 <div className="flex items-center justify-between">
@@ -434,7 +458,7 @@ export function SaleForm({ projects, customers, onClose, onSave }: {
                       
                       <div className="flex-1 flex gap-2">
                         <input
-                           type="date"
+                          type="date"
                           required
                           className="w-1/2 px-2.5 py-1.5 rounded border border-slate-200 text-xs focus:outline-none font-semibold"
                           value={inst.dueDate}

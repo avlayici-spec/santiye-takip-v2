@@ -7,10 +7,12 @@ const PUBLIC_PATHS = ["/login"];
 
 // Bu route hangi permission key'ini gerektiriyor
 const ROUTE_PERMISSION_MAP: Record<string, string> = {
+  "/santiyeler": "santiyeler_goruntule",
   "/projeler": "projeler_goruntule",
   "/giderler": "giderler_goruntule",
   "/taseron": "taseron_goruntule",
   "/satislar": "satislar_goruntule",
+  "/finans": "finans_goruntule",
   "/analiz": "analiz_goruntule",
   "/raporlar": "raporlar_goruntule",
   "/ofis": "ofis_goruntule",

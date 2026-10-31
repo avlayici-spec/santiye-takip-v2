@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { auth } from "@/auth";
 
 export async function getSales() {
   try {
@@ -13,7 +14,8 @@ export async function getSales() {
         project: true,
         customer: true,
         paymentPlans: {
-          orderBy: { dueDate: "asc" }
+          orderBy: { dueDate: "asc" },
+          include: { account: true }
         },
         commissions: true
       },
@@ -60,6 +62,9 @@ export async function getCustomers() {
 
 export async function createCustomer(data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const customer = await prisma.customer.create({
       data: {
         name: data.name,
@@ -78,6 +83,9 @@ export async function createCustomer(data: any) {
 
 export async function updateCustomer(id: string, data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const customer = await prisma.customer.update({
       where: { id },
       data: {
@@ -97,6 +105,9 @@ export async function updateCustomer(id: string, data: any) {
 
 export async function collectPayment(installmentId: string, accountId?: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const plan = await prisma.paymentPlan.findUnique({
       where: { id: installmentId },
       include: { unit: { include: { project: true, customer: true } } }
@@ -104,65 +115,77 @@ export async function collectPayment(installmentId: string, accountId?: string) 
     if (!plan) {
       return { success: false, error: "Ödeme taksiti bulunamadı." };
     }
+    if (plan.isPaid) {
+      return { success: false, error: "Bu taksit zaten tahsil edilmiş." };
+    }
 
     await prisma.$transaction(async (tx) => {
+      let targetAcc = accountId
+        ? await tx.account.findUnique({ where: { id: accountId } })
+        : null;
+
+      if (!targetAcc) {
+        targetAcc =
+          await tx.account.findFirst({
+            where: { isActive: true, type: "KASA", OR: [{ name: { contains: "Merkez" } }, { name: { contains: "Kasa" } }] }
+          }) ||
+          await tx.account.findFirst({
+            where: { isActive: true, type: { in: ["KASA", "BANKA"] } }
+          });
+      }
+
       await tx.paymentPlan.update({
         where: { id: installmentId },
         data: {
           isPaid: true,
           paidDate: new Date(),
           paidAmount: plan.amount,
-          accountId: accountId || null
+          accountId: targetAcc?.id || null
         }
       });
 
-      if (accountId) {
-        const acc = await tx.account.findUnique({ where: { id: accountId } });
-        if (acc) {
-          const desc = `Daire Tahsilatı (${plan.unit?.project?.name || ""} - Blok/Daire: ${plan.unit?.unitNumber || ""})`;
-          await tx.transaction.create({
-            data: {
-              accountId: acc.id,
-              type: "GELIR",
-              amount: plan.amount,
-              category: "DAIRE_SATISI",
-              description: desc,
-              date: new Date(),
-              paymentPlanId: plan.id
-            }
-          });
+      if (targetAcc) {
+        const desc = `Daire Tahsilatı (${plan.unit?.project?.name || ""} - Daire: ${plan.unit?.unitNumber || ""}${plan.unit?.customer?.name ? ` - ${plan.unit.customer.name}` : ""})`;
+        await tx.transaction.create({
+          data: {
+            accountId: targetAcc.id,
+            type: "GELIR",
+            amount: plan.amount,
+            category: "DAIRE_SATISI",
+            description: desc,
+            date: new Date(),
+            paymentPlanId: plan.id
+          }
+        });
 
-          await tx.account.update({
-            where: { id: acc.id },
-            data: {
-              currentBalance: { increment: plan.amount }
-            }
-          });
-        }
+        await tx.account.update({
+          where: { id: targetAcc.id },
+          data: {
+            currentBalance: { increment: plan.amount }
+          }
+        });
       }
     });
     
     revalidatePath("/satislar");
+    revalidatePath("/raporlar");
     revalidatePath("/finans");
     revalidatePath("/");
     return { success: true };
   } catch (error) {
     console.error("Error collecting payment:", error);
-    return { success: false };
+    return { success: false, error: "Tahsilat kaydedilirken hata oluştu." };
   }
 }
 
-// Complex creation for sale:
-// 1. Create or connect Customer
-// 2. Update Unit to SATILDI
-// 3. Create PaymentPlans
-// 4. Create Commission
 export async function createSale(data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     await prisma.$transaction(async (tx) => {
       let customerId = data.customer?.id;
       if (!customerId || customerId === "NEW" || (typeof customerId === "string" && customerId.startsWith("c_"))) {
-        // Create new customer
         const newCust = await tx.customer.create({
           data: {
             name: data.customer.name,
@@ -173,58 +196,69 @@ export async function createSale(data: any) {
         customerId = newCust.id;
       }
 
-      // Update Unit
-      await tx.unit.update({
+      const unit = await tx.unit.update({
         where: { id: data.unitId },
         data: {
           status: "SATILDI",
           salePrice: parseFloat(data.salePrice),
           customerId,
           saleDate: new Date()
-        }
+        },
+        include: { project: true }
       });
+
+      let targetAcc = data.accountId
+        ? await tx.account.findUnique({ where: { id: data.accountId } })
+        : null;
+
+      if (!targetAcc) {
+        targetAcc =
+          await tx.account.findFirst({
+            where: { isActive: true, type: "KASA", OR: [{ name: { contains: "Merkez" } }, { name: { contains: "Kasa" } }] }
+          }) ||
+          await tx.account.findFirst({
+            where: { isActive: true, type: { in: ["KASA", "BANKA"] } }
+          });
+      }
 
       // Create Payment Plans
       for (const plan of data.paymentPlan) {
+        const amt = parseFloat(plan.amount);
         const createdPlan = await tx.paymentPlan.create({
           data: {
             unitId: data.unitId,
-            amount: parseFloat(plan.amount),
+            amount: amt,
             isPaid: plan.isPaid,
             dueDate: new Date(plan.dueDate),
-            paidAmount: plan.isPaid ? parseFloat(plan.amount) : 0,
-            paidDate: plan.isPaid ? new Date(plan.paidDate) : null,
-            accountId: (plan.isPaid && data.accountId) ? data.accountId : null
+            paidAmount: plan.isPaid ? amt : 0,
+            paidDate: plan.isPaid ? new Date(plan.paidDate || new Date()) : null,
+            accountId: (plan.isPaid && targetAcc) ? targetAcc.id : null
           }
         });
 
-        // Eğer peşin ödeme yapıldıysa ve kasa seçildiyse hareketi ekle
-        if (plan.isPaid && data.accountId) {
-          const acc = await tx.account.findUnique({ where: { id: data.accountId } });
-          if (acc) {
-            const amt = parseFloat(plan.amount);
-            await tx.transaction.create({
-              data: {
-                accountId: acc.id,
-                type: "GELIR",
-                amount: amt,
-                category: "DAIRE_SATISI",
-                description: `Daire Satış Peşinatı / Tahsilatı`,
-                date: plan.paidDate ? new Date(plan.paidDate) : new Date(),
-                paymentPlanId: createdPlan.id
-              }
-            });
+        // Eğer peşin ödeme yapıldıysa kasa/banka hareketini ekle
+        if (plan.isPaid && targetAcc) {
+          await tx.transaction.create({
+            data: {
+              accountId: targetAcc.id,
+              type: "GELIR",
+              amount: amt,
+              category: "DAIRE_SATISI",
+              description: `Daire Satış Tahsilatı (${unit.project?.name || ""} - Daire: ${unit.unitNumber})`,
+              date: plan.paidDate ? new Date(plan.paidDate) : new Date(),
+              paymentPlanId: createdPlan.id
+            }
+          });
 
-            await tx.account.update({
-              where: { id: acc.id },
-              data: { currentBalance: { increment: amt } }
-            });
-          }
+          await tx.account.update({
+            where: { id: targetAcc.id },
+            data: { currentBalance: { increment: amt } }
+          });
         }
       }
 
       // Create Commission if exists
-      if (data.commission && data.commission.amount > 0) {
+      if (data.commission && parseFloat(data.commission.amount) > 0) {
         await tx.commission.create({
           data: {
             unitId: data.unitId,
@@ -238,6 +272,7 @@ export async function createSale(data: any) {
 
     revalidatePath("/satislar");
     revalidatePath("/projeler");
+    revalidatePath("/raporlar");
     revalidatePath("/finans");
     revalidatePath("/");
     return { success: true };
@@ -247,65 +282,77 @@ export async function createSale(data: any) {
   }
 }
 
-export async function updatePaymentPlanAccount(installmentId: string, accountId: string | null) {
+export async function payCommission(commissionId: string, accountId?: string) {
   try {
-    await prisma.$transaction(async (tx) => {
-      const plan = await tx.paymentPlan.findUnique({
-        where: { id: installmentId },
-        include: { account: true, unit: { include: { project: true } } }
-      });
-      if (!plan || !plan.isPaid) return;
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
 
-      // 1. Eski hesap bağlantısını geri al
-      if (plan.accountId && plan.account) {
-        await tx.account.update({
-          where: { id: plan.accountId },
-          data: { currentBalance: { decrement: plan.paidAmount || plan.amount } }
-        });
-        await tx.transaction.deleteMany({
-          where: { paymentPlanId: installmentId }
-        });
+    await prisma.$transaction(async (tx) => {
+      const comm = await tx.commission.findUnique({
+        where: { id: commissionId },
+        include: { unit: { include: { project: true } } }
+      });
+
+      if (!comm) {
+        throw new Error("Komisyon kaydı bulunamadı.");
+      }
+      if (comm.isPaid) {
+        throw new Error("Bu komisyon zaten ödenmiş.");
       }
 
-      // 2. Taksit hesabı kimliğini güncelle
-      await tx.paymentPlan.update({
-        where: { id: installmentId },
-        data: { accountId: accountId || null }
+      await tx.commission.update({
+        where: { id: commissionId },
+        data: {
+          isPaid: true,
+          paymentDate: new Date()
+        }
       });
 
-      // 3. Yeni hesap seçildiyse bakiyeyi artır ve hareket oluştur
-      if (accountId) {
-        const acc = await tx.account.findUnique({ where: { id: accountId } });
-        if (acc) {
-          const amt = plan.paidAmount || plan.amount;
-          const desc = `Daire Tahsilatı (${plan.unit?.project?.name || ""} - Daire: ${plan.unit?.unitNumber || ""})`;
-          await tx.transaction.create({
-            data: {
-              accountId: acc.id,
-              type: "GELIR",
-              amount: amt,
-              category: "DAIRE_SATISI",
-              description: desc,
-              date: plan.paidDate || new Date(),
-              paymentPlanId: plan.id
-            }
-          });
+      let targetAcc = accountId
+        ? await tx.account.findUnique({ where: { id: accountId } })
+        : null;
 
-          await tx.account.update({
-            where: { id: acc.id },
-            data: { currentBalance: { increment: amt } }
+      if (!targetAcc) {
+        targetAcc =
+          await tx.account.findFirst({
+            where: { isActive: true, type: "KASA", OR: [{ name: { contains: "Merkez" } }, { name: { contains: "Kasa" } }] }
+          }) ||
+          await tx.account.findFirst({
+            where: { isActive: true, type: { in: ["KASA", "BANKA"] } }
           });
-        }
+      }
+
+      if (targetAcc) {
+        const isPartner = targetAcc.type === "ORTAK";
+        await tx.transaction.create({
+          data: {
+            accountId: targetAcc.id,
+            type: "GIDER",
+            amount: comm.amount,
+            category: "KOMISYON_ODEMESI",
+            description: `Emlakçı Komisyon Ödemesi: ${comm.agentName} (${comm.unit?.project?.name || ""} - Daire: ${comm.unit?.unitNumber || ""})`,
+            date: new Date()
+          }
+        });
+
+        await tx.account.update({
+          where: { id: targetAcc.id },
+          data: {
+            currentBalance: {
+              [isPartner ? "increment" : "decrement"]: comm.amount
+            }
+          }
+        });
       }
     });
 
     revalidatePath("/satislar");
+    revalidatePath("/raporlar");
     revalidatePath("/finans");
     revalidatePath("/");
     return { success: true };
-  } catch (error) {
-    console.error("Error updating payment plan account:", error);
-    return { success: false, error: "Tahsilat hesabı güncellenemedi" };
+  } catch (error: any) {
+    console.error("Error paying commission:", error);
+    return { success: false, error: error.message || "Komisyon ödemesi kaydedilemedi." };
   }
 }
-

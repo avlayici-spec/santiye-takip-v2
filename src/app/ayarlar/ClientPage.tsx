@@ -20,7 +20,7 @@ import {
   MapPin,
   FileText
 } from "lucide-react";
-import { createSubCategory, deleteSubCategory, updateCategory, updateSubCategory, createCategory } from "@/app/actions/category";
+import { createSubCategory, deleteSubCategory, updateCategory, updateSubCategory, createCategory, deleteCategory } from "@/app/actions/category";
 import { updateCompanySettings } from "@/app/actions/settings";
 import { updateEstimatedM2Price, deleteEstimatedM2Price } from "@/app/actions/estimatedM2Price";
 
@@ -62,7 +62,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
     setIsSaving(true);
     const result = await updateEstimatedM2Price(newPriceYear, newPriceType, amountVal);
     if (result.success && result.price) {
-      // Find if we were editing an entry or it matches year/type
       const targetId = editingPriceId || result.price.id;
       const exists = prices.some((p: any) => p.id === targetId || (p.year === newPriceYear && p.type === newPriceType));
       
@@ -209,6 +208,22 @@ export default function ClientPage({ initialCategories, initialSettings, initial
       } else {
         alert("Hata: " + result.error);
       }
+    }
+    setIsSaving(false);
+  };
+
+  const handleDeleteCategory = async (cat: any) => {
+    if (!confirm(`"${cat.name}" ana gider grubunu ve tüm alt kalemlerini silmek istediğinize emin misiniz?`)) return;
+    setIsSaving(true);
+    const result = await deleteCategory(cat.id);
+    if (result.success) {
+      const remaining = categories.filter(c => c.id !== cat.id);
+      setCategories(remaining);
+      if (activeCategory?.id === cat.id) {
+        setActiveCategory(remaining[0] || null);
+      }
+    } else {
+      alert("Hata: " + result.error);
     }
     setIsSaving(false);
   };
@@ -374,7 +389,7 @@ export default function ClientPage({ initialCategories, initialSettings, initial
       </div>
 
       {/* Menü Seçici Sekmesi */}
-      <div className="flex bg-slate-100 p-1 rounded-xl w-fit gap-1">
+      <div className="flex flex-wrap bg-slate-100 p-1 rounded-xl w-fit gap-1">
         <button
           onClick={() => setActiveSettingsTab("CATEGORIES")}
           className={`px-5 py-2.5 text-xs font-black rounded-lg transition-all cursor-pointer ${
@@ -453,7 +468,7 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                         <span className={`w-2.5 h-2.5 rounded-full ${colorMap.bg} shrink-0`}></span>
                         <span className="truncate">{cat.name}</span>
                       </button>
-                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                      <div className="flex items-center gap-1 shrink-0 ml-2">
                         <button
                           onClick={() => openEditCategory(cat)}
                           className={`p-1.5 rounded-lg transition-colors ${
@@ -464,6 +479,17 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                           title="Grubu Düzenle"
                         >
                           <Edit3 size={13} />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteCategory(cat)}
+                          className={`p-1.5 rounded-lg transition-colors ${
+                            activeCategory?.id === cat.id 
+                              ? "text-red-400 hover:text-red-300 hover:bg-white/15" 
+                              : "text-slate-400 hover:text-red-600 hover:bg-red-50"
+                          } opacity-0 group-hover/item:opacity-100 transition-opacity`}
+                          title="Grubu Sil"
+                        >
+                          <Trash2 size={13} />
                         </button>
                         {activeCategory?.id !== cat.id && (
                           <span className="text-[10px] bg-slate-200 text-slate-500 px-2 py-0.5 rounded-full group-hover/item:hidden">
@@ -482,7 +508,7 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                 <CheckCircle size={20} className="shrink-0 text-green-600" />
                 <div className="text-xs font-semibold leading-relaxed">
                   <strong className="block text-sm mb-1 text-green-900">Veritabanı Bağlantısı Aktif!</strong>
-                  Bu sayfada tanımladığınız tüm kategoriler anlık olarak SQLite veritabanına kaydedilir ve şantiye/ofis gider formlarında listelenir.
+                  Bu sayfada tanımladığınız tüm kategoriler anlık olarak veritabanına kaydedilir ve şantiye/ofis gider formlarında listelenir.
                 </div>
               </div>
             </div>
@@ -599,7 +625,7 @@ export default function ClientPage({ initialCategories, initialSettings, initial
         </div>
       )}
 
-      {/* --- ŞİRKET BİLGİLERİ AYARI (YENİ!) --- */}
+      {/* --- ŞİRKET BİLGİLERİ AYARI --- */}
       {activeSettingsTab === "COMPANY" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           
@@ -615,7 +641,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
 
               <div className="p-6 space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                  {/* Şirket Adı */}
                   <div className="space-y-2 col-span-2">
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                       <Building2 size={14} className="text-slate-400" />
@@ -632,7 +657,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                     />
                   </div>
 
-                  {/* Yetkili Ad Soyad */}
                   <div className="space-y-2">
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                       <User size={14} className="text-slate-400" />
@@ -648,7 +672,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                     />
                   </div>
 
-                  {/* Şirket Telefon */}
                   <div className="space-y-2">
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                       <Phone size={14} className="text-slate-400" />
@@ -665,7 +688,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                     />
                   </div>
 
-                  {/* Şirket Email */}
                   <div className="space-y-2 col-span-2 sm:col-span-1">
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                       <Mail size={14} className="text-slate-400" />
@@ -681,7 +703,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                     />
                   </div>
 
-                  {/* Vergi Dairesi */}
                   <div className="space-y-2">
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                       <FileText size={14} className="text-slate-400" />
@@ -697,7 +718,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                     />
                   </div>
 
-                  {/* Vergi Numarası */}
                   <div className="space-y-2 col-span-2 sm:col-span-1">
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                       <FileText size={14} className="text-slate-400" />
@@ -714,7 +734,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                     />
                   </div>
 
-                  {/* Şirket Adresi */}
                   <div className="space-y-2 col-span-2">
                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                       <MapPin size={14} className="text-slate-400" />
@@ -731,7 +750,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                   </div>
                 </div>
 
-                {/* Uyarılar ve Durum Mesajları */}
                 {saveStatus === "SUCCESS" && (
                   <div className="p-4 bg-green-50 border border-green-200 text-green-800 rounded-xl flex items-center gap-2.5 text-xs font-bold animate-in fade-in duration-200">
                     <CheckCircle className="text-green-600 shrink-0" size={16} />
@@ -745,7 +763,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                   </div>
                 )}
 
-                {/* Kaydet Butonu */}
                 <div className="pt-2 border-t border-slate-100 flex justify-end">
                   <button
                     type="submit"
@@ -760,10 +777,8 @@ export default function ClientPage({ initialCategories, initialSettings, initial
             </form>
           </div>
 
-          {/* Sağ Kolon Bilgilendirme */}
           <div className="lg:col-span-1 space-y-4">
             <div className="premium-card p-6 bg-slate-900 text-white border-none shadow-xl relative overflow-hidden">
-              {/* Background abstract decoration */}
               <div className="absolute -right-12 -bottom-12 w-32 h-32 bg-white/5 rounded-full blur-2xl"></div>
               
               <div className="flex items-center gap-2 text-white/80">
@@ -797,7 +812,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
       {/* --- TAHMİNİ M2 BİRİM FİYATLARI AYARI --- */}
       {activeSettingsTab === "M2_PRICES" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Fiyat Ekleme Formu */}
           <div className="lg:col-span-1 space-y-4">
             <form onSubmit={handleSavePrice} className="premium-card bg-white overflow-hidden shadow-sm">
               <div className="p-5 border-b border-slate-100 bg-slate-50/50">
@@ -813,7 +827,7 @@ export default function ClientPage({ initialCategories, initialSettings, initial
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/5 focus:border-slate-900 transition-all bg-white font-bold"
                     value={newPriceYear}
                     onChange={(e) => setNewPriceYear(parseInt(e.target.value))}
-                    disabled={!!editingPriceId} // disable year/type editing during active edit to avoid unique constraint mismatch
+                    disabled={!!editingPriceId}
                   >
                     {[2024, 2025, 2026, 2027, 2028, 2029, 2030].map(yr => (
                       <option key={yr} value={yr}>{yr} Yılı</option>
@@ -885,7 +899,6 @@ export default function ClientPage({ initialCategories, initialSettings, initial
             </div>
           </div>
 
-          {/* Tanımlı Fiyatlar Listesi */}
           <div className="lg:col-span-2 space-y-6">
             <div className="premium-card bg-white overflow-hidden shadow-sm">
               <div className="p-5 border-b border-slate-100 bg-slate-50/50">

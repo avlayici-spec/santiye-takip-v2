@@ -12,8 +12,7 @@ import {
   CartesianGrid, 
   Tooltip, 
   Legend, 
-  ResponsiveContainer,
-  Cell
+  ResponsiveContainer
 } from "recharts";
 
 export default function ClientPage({
@@ -47,13 +46,28 @@ export default function ClientPage({
     { label: "Kayıtlı Müşteri", value: customers.length.toString(), icon: Users, color: "text-purple-600", bg: "bg-purple-50" },
   ];
 
+  const getAllocatedSiteCommonForProject = (proj: any) => {
+    if (!proj.siteId) return 0;
+    const siblingProjects = projects.filter(p => p.siteId === proj.siteId);
+    if (siblingProjects.length === 0) return 0;
+    const siteCommonTotal = expenses
+      .filter(e => !e.projectId && e.siteId === proj.siteId)
+      .reduce((sum, e) => sum + e.amount, 0);
+    if (siteCommonTotal <= 0) return 0;
+    const totalSiteEstimated = siblingProjects.reduce((sum, p) => sum + (p.estimatedCost || 0), 0);
+    if (totalSiteEstimated > 0) {
+      return siteCommonTotal * ((proj.estimatedCost || 0) / totalSiteEstimated);
+    }
+    return siteCommonTotal / siblingProjects.length;
+  };
+
   // Prepare chart data (Project based Revenue vs Expense)
   const chartData = projects.map(proj => {
     const projSales = sales.filter(s => s.projectId === proj.id);
     const projExpenses = expenses.filter(e => e.projectId === proj.id);
     
     const revenue = projSales.reduce((sum, s) => sum + s.salePrice, 0);
-    const expense = projExpenses.reduce((sum, e) => sum + e.amount, 0);
+    const expense = projExpenses.reduce((sum, e) => sum + e.amount, 0) + getAllocatedSiteCommonForProject(proj);
 
     return {
       name: proj.name,
@@ -67,7 +81,7 @@ export default function ClientPage({
   // Recent transactions
   const recentExpenses = [...expenses].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 5);
 
-  const CustomTooltip = ({ active, payload, label }: any) => {
+  const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       return (
         <div className="bg-white p-4 border border-slate-100 shadow-xl rounded-xl">
@@ -125,12 +139,15 @@ export default function ClientPage({
     ? sales
     : sales.filter(s => s.projectId === selectedBarometerProjectId);
 
-  const barometerExpenses = selectedBarometerProjectId === "ALL"
-    ? expenses
-    : expenses.filter(e => e.projectId === selectedBarometerProjectId);
-
   const barometerActualRevenue = barometerSales.reduce((sum, s) => sum + s.salePrice, 0);
-  const barometerActualExpense = barometerExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const barometerActualExpense = selectedBarometerProjectId === "ALL"
+    ? expenses.reduce((sum, e) => sum + e.amount, 0)
+    : (() => {
+        const selectedProj = projects.find(p => p.id === selectedBarometerProjectId);
+        const directExp = expenses.filter(e => e.projectId === selectedBarometerProjectId).reduce((sum, e) => sum + e.amount, 0);
+        const siteSharedExp = selectedProj ? getAllocatedSiteCommonForProject(selectedProj) : 0;
+        return directExp + siteSharedExp;
+      })();
 
   // 5. Gerçekleşen Kâr Durumu
   const actualProfit = barometerActualRevenue - barometerActualExpense;

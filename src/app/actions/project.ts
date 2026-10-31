@@ -2,22 +2,53 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { auth } from "@/auth";
 
 export async function getProjects() {
   try {
-    const projects = await prisma.project.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        site: true, // load site info for municipality, neighborhood, etc.
-        expenses: true, // for calculating actualExpense
-        units: true // for sale form
-      }
-    });
+    const [projects, siteCommonExpenses] = await Promise.all([
+      prisma.project.findMany({
+        orderBy: { createdAt: "desc" },
+        include: {
+          site: true,
+          expenses: true,
+          units: true
+        }
+      }),
+      prisma.expense.findMany({
+        where: {
+          projectId: null,
+          siteId: { not: null }
+        }
+      })
+    ]);
 
-    return projects.map((p: any) => ({
-      ...p,
-      actualExpense: p.expenses.reduce((sum: number, e: any) => sum + e.amount, 0)
-    }));
+    return projects.map((p: any) => {
+      const directExpense = p.expenses.reduce((sum: number, e: any) => sum + e.amount, 0);
+
+      // Şantiye ortak giderlerinden (projectId: null, siteId: p.siteId) bu bloğa düşen payı hesapla
+      let allocatedSiteCommonExpense = 0;
+      if (p.siteId) {
+        const siblingProjects = projects.filter((sp: any) => sp.siteId === p.siteId);
+        const totalSiteCommon = siteCommonExpenses
+          .filter((e: any) => e.siteId === p.siteId)
+          .reduce((sum: number, e: any) => sum + e.amount, 0);
+
+        if (totalSiteCommon > 0 && siblingProjects.length > 0) {
+          const totalSiteEstimatedCost = siblingProjects.reduce((sum: number, sp: any) => sum + (sp.estimatedCost || 0), 0);
+          if (totalSiteEstimatedCost > 0) {
+            allocatedSiteCommonExpense = totalSiteCommon * ((p.estimatedCost || 0) / totalSiteEstimatedCost);
+          } else {
+            allocatedSiteCommonExpense = totalSiteCommon / siblingProjects.length;
+          }
+        }
+      }
+
+      return {
+        ...p,
+        actualExpense: directExpense + allocatedSiteCommonExpense
+      };
+    });
   } catch (error) {
     console.error("Error fetching projects:", error);
     return [];
@@ -26,6 +57,9 @@ export async function getProjects() {
 
 export async function createProject(data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const project = await prisma.project.create({
       data: {
         name: data.name,
@@ -46,6 +80,11 @@ export async function createProject(data: any) {
         partnerName: data.partnerName || null,
         ourShare: data.ourShare !== undefined ? parseFloat(data.ourShare) : 100,
         partnerShare: data.partnerShare !== undefined ? parseFloat(data.partnerShare) : 0,
+      },
+      include: {
+        site: true,
+        expenses: true,
+        units: true
       }
     });
 
@@ -66,8 +105,15 @@ export async function createProject(data: any) {
     revalidatePath("/finans");
     revalidatePath("/giderler");
     revalidatePath("/projeler");
+    revalidatePath("/santiyeler");
     revalidatePath("/");
-    return { success: true, project };
+    return {
+      success: true,
+      project: {
+        ...project,
+        actualExpense: 0
+      }
+    };
   } catch (error) {
     console.error("Error creating project:", error);
     return { success: false, error: "Projeyi oluştururken hata oluştu" };
@@ -76,6 +122,9 @@ export async function createProject(data: any) {
 
 export async function updateProject(id: string, data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const project = await prisma.project.update({
       where: { id },
       data: {
@@ -97,6 +146,11 @@ export async function updateProject(id: string, data: any) {
         partnerName: data.partnerName || null,
         ourShare: data.ourShare !== undefined ? parseFloat(data.ourShare) : 100,
         partnerShare: data.partnerShare !== undefined ? parseFloat(data.partnerShare) : 0,
+      },
+      include: {
+        site: true,
+        expenses: true,
+        units: true
       }
     });
 
@@ -117,8 +171,15 @@ export async function updateProject(id: string, data: any) {
     revalidatePath("/finans");
     revalidatePath("/giderler");
     revalidatePath("/projeler");
+    revalidatePath("/santiyeler");
     revalidatePath("/");
-    return { success: true, project };
+    return {
+      success: true,
+      project: {
+        ...project,
+        actualExpense: project.expenses.reduce((sum: number, e: any) => sum + e.amount, 0)
+      }
+    };
   } catch (error) {
     console.error("Error updating project:", error);
     return { success: false, error: "Projeyi güncellerken hata oluştu" };
@@ -127,6 +188,9 @@ export async function updateProject(id: string, data: any) {
 
 export async function deleteProject(id: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const project = await prisma.project.findUnique({
       where: { id },
       include: {
@@ -167,6 +231,7 @@ export async function deleteProject(id: string) {
     });
 
     revalidatePath("/projeler");
+    revalidatePath("/santiyeler");
     revalidatePath("/");
     return { success: true };
   } catch (error: any) {

@@ -37,6 +37,9 @@ export async function getContracts() {
 
 export async function createSubcontractor(data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     const sub = await prisma.subcontractor.create({
       data: {
         name: data.name,
@@ -78,6 +81,11 @@ export async function createContract(data: any) {
           advancePayment: parseFloat(data.advancePayment) || 0,
           contractFileUrl: data.contractFileUrl || existing.contractFileUrl,
           description: data.description
+        },
+        include: {
+          subcontractor: true,
+          project: { include: { site: true } },
+          payments: true
         }
       });
       
@@ -102,6 +110,11 @@ export async function createContract(data: any) {
         advancePayment: parseFloat(data.advancePayment) || 0,
         contractFileUrl: data.contractFileUrl || null,
         description: data.description
+      },
+      include: {
+        subcontractor: true,
+        project: { include: { site: true } },
+        payments: true
       }
     });
     revalidatePath("/taseron");
@@ -115,32 +128,44 @@ export async function createContract(data: any) {
 
 export async function createPayment(data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     let categoryObj = await prisma.expenseSubCategory.findFirst({
       where: { name: { contains: "Taşeron" } }
     });
     
-    // If no category found, fetch the first one as fallback
     if (!categoryObj) {
       categoryObj = await prisma.expenseSubCategory.findFirst();
     }
 
     if (!categoryObj) {
-      throw new Error("No expense category found to map the payment");
+      throw new Error("Gider kategorisi bulunamadı");
     }
+
+    const proj = data.projectId
+      ? await prisma.project.findUnique({ where: { id: data.projectId } })
+      : null;
+
+    const payDate = data.date ? new Date(data.date) : new Date();
+    const amt = parseFloat(data.amount);
 
     const payment = await prisma.subcontractorPayment.create({
       data: {
         contractId: data.contractId,
-        amount: parseFloat(data.amount),
+        amount: amt,
+        date: payDate,
         completionPercentage: data.completionPercentage || null,
         grossAmount: data.grossAmount || null,
         guaranteeDeductionAmount: data.guaranteeDeductionAmount || null,
-        status: "MUHASEBE_ONAYI_BEKLIYOR", // Default to pending approval
+        status: "MUHASEBE_ONAYI_BEKLIYOR",
         description: data.description,
         expense: {
           create: {
+            siteId: proj?.siteId || null,
             projectId: data.projectId,
-            amount: parseFloat(data.amount),
+            amount: amt,
+            date: payDate,
             categoryId: categoryObj.categoryId,
             subCategoryId: categoryObj.id,
             description: `[Taşeron Hakedişi] ${data.description}`,
@@ -149,9 +174,6 @@ export async function createPayment(data: any) {
         }
       }
     });
-    
-    // Fallback if category didn't exist: we still linked an expense but might need proper category ID.
-    // In our seed, 'Taşeron Hakedişi' exists.
     
     revalidatePath("/taseron");
     revalidatePath("/giderler");
@@ -169,13 +191,43 @@ export async function deletePayment(id: string) {
     const session = await auth();
     if (!session) throw new Error("Yetkisiz");
 
-    // This will also delete the associated Expense because of onDelete: Cascade
-    await prisma.subcontractorPayment.delete({
-      where: { id }
+    await prisma.$transaction(async (tx) => {
+      const payment = await tx.subcontractorPayment.findUnique({
+        where: { id },
+        include: {
+          expense: {
+            include: { account: true }
+          }
+        }
+      });
+
+      if (payment?.expense) {
+        if (payment.expense.accountId && payment.expense.account) {
+          const isPartner = payment.expense.account.type === "ORTAK";
+          await tx.account.update({
+            where: { id: payment.expense.accountId },
+            data: {
+              currentBalance: {
+                [isPartner ? "decrement" : "increment"]: payment.expense.amount
+              }
+            }
+          });
+        }
+        await tx.transaction.deleteMany({
+          where: { expenseId: payment.expense.id }
+        });
+      }
+
+      // This will also delete the associated Expense because of onDelete: Cascade
+      await tx.subcontractorPayment.delete({
+        where: { id }
+      });
     });
 
     revalidatePath("/taseron");
+    revalidatePath("/giderler");
     revalidatePath("/projeler");
+    revalidatePath("/finans");
     revalidatePath("/");
     return { success: true };
   } catch (error) {
@@ -184,18 +236,80 @@ export async function deletePayment(id: string) {
   }
 }
 
-export async function approvePayment(id: string) {
+export async function approvePayment(id: string, accountId?: string) {
   try {
     const session = await auth();
     if (!session) throw new Error("Yetkisiz");
 
-    await prisma.subcontractorPayment.update({
-      where: { id },
-      data: { status: "ODENDI" }
+    await prisma.$transaction(async (tx) => {
+      const payment = await tx.subcontractorPayment.update({
+        where: { id },
+        data: { status: "ODENDI" },
+        include: { expense: true }
+      });
+
+      if (payment.expense && !payment.expense.accountId) {
+        let targetAcc = accountId
+          ? await tx.account.findUnique({ where: { id: accountId } })
+          : null;
+
+        if (!targetAcc) {
+          targetAcc =
+            await tx.account.findFirst({
+              where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Firmamız" } }, { name: { contains: "1." } }] }
+            }) ||
+            await tx.account.findFirst({
+              where: { isActive: true, type: "KASA" }
+            });
+        }
+
+        if (targetAcc) {
+          const isPartner = targetAcc.type === "ORTAK";
+          const paidByVal = isPartner
+            ? (targetAcc.name.toLowerCase().includes("ortak") ? "ORTAK" : "BIZ")
+            : "ORTAK_KASA";
+
+          await tx.expense.update({
+            where: { id: payment.expense.id },
+            data: {
+              accountId: targetAcc.id,
+              paidBy: paidByVal
+            }
+          });
+
+          await tx.account.update({
+            where: { id: targetAcc.id },
+            data: {
+              currentBalance: {
+                [isPartner ? "increment" : "decrement"]: payment.amount
+              }
+            }
+          });
+
+          const existingTx = await tx.transaction.findFirst({
+            where: { expenseId: payment.expense.id }
+          });
+          if (!existingTx) {
+            await tx.transaction.create({
+              data: {
+                accountId: targetAcc.id,
+                type: "GIDER",
+                amount: payment.amount,
+                category: "SANTIYE_GIDERI",
+                description: payment.expense.description || `[Taşeron Hakedişi] ${payment.description}`,
+                date: payment.date || new Date(),
+                expenseId: payment.expense.id
+              }
+            });
+          }
+        }
+      }
     });
 
     revalidatePath("/taseron");
+    revalidatePath("/giderler");
     revalidatePath("/projeler");
+    revalidatePath("/finans");
     revalidatePath("/");
     return { success: true };
   } catch (error) {
@@ -206,6 +320,9 @@ export async function approvePayment(id: string) {
 
 export async function updateSubcontractor(id: string, data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     const sub = await prisma.subcontractor.update({
       where: { id },
       data: {
@@ -225,6 +342,9 @@ export async function updateSubcontractor(id: string, data: any) {
 
 export async function deleteSubcontractor(id: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     // Aktif sözleşmesi var mı kontrol et
     const activeContracts = await prisma.subcontractorContract.findMany({
       where: {
@@ -253,6 +373,9 @@ export async function deleteSubcontractor(id: string) {
 
 export async function terminateContract(contractId: string, reason: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     const contract = await prisma.subcontractorContract.update({
       where: { id: contractId },
       data: {

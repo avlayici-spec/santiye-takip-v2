@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { X, Save, AlertTriangle } from "lucide-react";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
@@ -15,7 +15,6 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
 }) {
   const defaultCategory = categories.find(c => !c.name.includes("Ofis") && !c.name.includes("Genel")) || categories[0];
   const defaultSubCategory = defaultCategory && defaultCategory.subCategories.length > 0 ? defaultCategory.subCategories[0] : null;
-  const isEditing = !!expense;
 
   const [formData, setFormData] = useState({
     id: expense?.id || "",
@@ -241,10 +240,8 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
                     } else {
                       newPaidBy = "BIZ";
                     }
-                  } else if (acc.name.toLowerCase().includes("merkez") || acc.name.toLowerCase().includes("havuz") || acc.type === "KASA") {
+                  } else {
                     newPaidBy = "ORTAK_KASA";
-                  } else if (acc.type === "BANKA") {
-                    if (newPaidBy === "ORTAK") newPaidBy = "BIZ";
                   }
                 }
                 setFormData({ ...formData, accountId: val, paidBy: newPaidBy });
@@ -266,7 +263,7 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
               {[
                 { value: "BIZ", label: "🏢 Firmamız Ödedi" },
                 { value: "ORTAK", label: `🤝 ${partnerTitle} Ödedi` },
-                { value: "ORTAK_KASA", label: "🏦 Merkez TL Kasası" }
+                { value: "ORTAK_KASA", label: "🏦 Kasa / Banka" }
               ].map(opt => (
                 <button
                   key={opt.value}
@@ -277,8 +274,11 @@ export function ExpenseForm({ expense, projects, categories, sites = [], account
                       const ortakAcc = accounts?.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes(partnerTitle.toLowerCase()) || a.name.toLowerCase().includes("ortak") || a.name.includes("2."))) || accounts?.find(a => a.type === "ORTAK");
                       if (ortakAcc) newAccId = ortakAcc.id;
                     } else if (opt.value === "ORTAK_KASA") {
-                      const merkezAcc = accounts?.find(a => a.type === "KASA" && (a.name.toLowerCase().includes("merkez") || a.name.toLowerCase().includes("havuz"))) || accounts?.find(a => a.type === "KASA");
-                      if (merkezAcc) newAccId = merkezAcc.id;
+                      const currentAcc = accounts?.find(a => a.id === formData.accountId);
+                      if (!currentAcc || currentAcc.type === "ORTAK") {
+                        const merkezAcc = accounts?.find(a => a.type === "KASA" && (a.name.toLowerCase().includes("merkez") || a.name.toLowerCase().includes("havuz"))) || accounts?.find(a => a.type === "KASA" || a.type === "BANKA");
+                        if (merkezAcc) newAccId = merkezAcc.id;
+                      }
                     } else if (opt.value === "BIZ") {
                       const bizAcc = accounts?.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes("firmamız") || a.name.includes("1."))) || accounts?.find(a => a.type === "ORTAK" && !a.name.toLowerCase().includes("ortak"));
                       if (bizAcc) newAccId = bizAcc.id;

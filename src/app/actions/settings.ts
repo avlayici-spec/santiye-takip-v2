@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { auth } from "@/auth";
 
 export async function getCompanySettings() {
   try {
@@ -10,7 +11,6 @@ export async function getCompanySettings() {
     });
     
     if (!settings) {
-      // Create default singleton settings if they don't exist yet
       settings = await prisma.companySettings.create({
         data: {
           id: "singleton",
@@ -42,6 +42,9 @@ export async function updateCompanySettings(data: {
   taxNo?: string;
 }) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const settings = await prisma.companySettings.upsert({
       where: { id: "singleton" },
       update: data,

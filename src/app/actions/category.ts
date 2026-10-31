@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { auth } from "@/auth";
 
 export async function getCategories() {
   try {
@@ -20,6 +21,9 @@ export async function getCategories() {
 
 export async function createCategory(name: string, color?: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     const category = await prisma.expenseCategory.create({
       data: {
         name,
@@ -35,8 +39,38 @@ export async function createCategory(name: string, color?: string) {
   }
 }
 
+export async function deleteCategory(id: string) {
+  try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
+    const usedExpenseCount = await prisma.expense.count({
+      where: { categoryId: id }
+    });
+    if (usedExpenseCount > 0) {
+      return {
+        success: false,
+        error: "Bu ana gruba bağlı gider kayıtları bulunmaktadır. Önce ilgili giderlerin kategorisini değiştirmeli veya silmelisiniz."
+      };
+    }
+
+    await prisma.expenseCategory.delete({
+      where: { id }
+    });
+    revalidatePath("/ayarlar");
+    revalidatePath("/giderler");
+    return { success: true };
+  } catch (error) {
+    console.error("Error deleting category:", error);
+    return { success: false, error: "Ana kategori silinirken hata oluştu" };
+  }
+}
+
 export async function createSubCategory(categoryId: string, name: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     const sub = await prisma.expenseSubCategory.create({
       data: {
         name,
@@ -54,6 +88,9 @@ export async function createSubCategory(categoryId: string, name: string) {
 
 export async function deleteSubCategory(subId: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     await prisma.expenseSubCategory.delete({
       where: { id: subId }
     });
@@ -68,6 +105,9 @@ export async function deleteSubCategory(subId: string) {
 
 export async function updateCategory(id: string, name: string, color?: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     const updated = await prisma.expenseCategory.update({
       where: { id },
       data: {
@@ -86,6 +126,9 @@ export async function updateCategory(id: string, name: string, color?: string) {
 
 export async function updateSubCategory(id: string, name: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     const updated = await prisma.expenseSubCategory.update({
       where: { id },
       data: {

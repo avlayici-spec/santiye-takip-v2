@@ -37,7 +37,6 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
     return `${monthNames[parseInt(month) - 1]} ${year}`;
   };
 
-  // Split combined description back into Title and Description if editing
   let initialTitle = "";
   let initialDescription = "";
   if (expense) {
@@ -62,7 +61,7 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
           supplier: expense.supplier || "",
           staffId: expense.staffPayment?.staffId || "",
           accountId: expense.accountId || "",
-          paymentType: "MAAS",
+          paymentType: expense.staffPayment?.paymentType || "MAAS",
           period: expense.staffPayment?.accrual?.period || generatePeriods()[0]
         }
       : {
@@ -115,12 +114,12 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
   });
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200">
+    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200 my-8">
         <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50">
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <Receipt className="text-red-500" />
-            Yeni Ofis Gideri
+            {expense ? "Ofis Giderini Düzenle" : "Yeni Ofis Gideri"}
           </h2>
           <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600 p-2 rounded-full hover:bg-white transition-colors">
             <X size={20} />
@@ -168,7 +167,17 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
                 required
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all bg-white font-semibold"
                 value={formData.subCategoryId}
-                onChange={(e) => setFormData({ ...formData, subCategoryId: e.target.value })}
+                onChange={(e) => {
+                  const subId = e.target.value;
+                  const subObj = activeCategoryObj?.subCategories.find((s: any) => s.id === subId);
+                  let nextPayType = formData.paymentType;
+                  if (subObj?.name?.includes("SGK") && !subObj?.name?.includes("Maaş")) {
+                    nextPayType = "SGK";
+                  } else if (subObj?.name?.includes("Maaş") && !subObj?.name?.includes("SGK")) {
+                    nextPayType = "MAAS";
+                  }
+                  setFormData({ ...formData, subCategoryId: subId, paymentType: nextPayType });
+                }}
               >
                 {activeCategoryObj?.subCategories.map((sub:any) => (
                   <option key={sub.id} value={sub.id}>{sub.name}</option>
@@ -178,7 +187,7 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
           </div>
 
           {isPayroll && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-100 rounded-xl p-4 animate-in fade-in duration-200">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 border border-slate-100 rounded-xl p-4 animate-in fade-in duration-200">
               <div className="space-y-2">
                 <label className="text-xs font-bold text-slate-700">Ödeme Yapılan Personel</label>
                 <select
@@ -191,6 +200,19 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
                   {personnel?.map(p => (
                     <option key={p.id} value={p.id}>{p.firstName} {p.lastName}</option>
                   ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-slate-700">Ödeme Türü</label>
+                <select
+                  required={isPayroll}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition-all bg-white font-semibold text-xs"
+                  value={formData.paymentType}
+                  onChange={(e) => setFormData({ ...formData, paymentType: e.target.value })}
+                >
+                  <option value="MAAS">Net Maaş Ödemesi</option>
+                  <option value="SGK">SGK Prim Ödemesi</option>
                 </select>
               </div>
 
@@ -305,7 +327,7 @@ export function OfficeExpenseForm({ categories, onClose, onSave, personnel, expe
               title="F2 tuşuna basarak da kaydedebilirsiniz"
             >
               <Save size={18} />
-              <span>Kaydet ve Dağıt</span>
+              <span>{expense ? "Değişiklikleri Kaydet" : "Kaydet ve Dağıt"}</span>
               <kbd className="ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-red-800 text-red-200 rounded border border-red-500 group-hover:bg-red-900">F2</kbd>
             </button>
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Fragment } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { 
   Briefcase, 
@@ -104,17 +104,34 @@ export default function ClientPage({
   const handleSavePersonnel = async (data: any) => {
     if (editingPersonnel) {
       const res = await updateStaff(editingPersonnel.id, data);
-      if (res.success) {
+      if (res.success && res.staff) {
+        setPersonnel(personnel.map(p => p.id === editingPersonnel.id ? res.staff : p));
         router.refresh();
+      } else if (res.error) {
+        alert(res.error);
       }
     } else {
       const res = await createStaff(data);
-      if (res.success) {
+      if (res.success && res.staff) {
+        setPersonnel([res.staff, ...personnel]);
         router.refresh();
+      } else if (res.error) {
+        alert(res.error);
       }
     }
     setIsPersonnelFormOpen(false);
     setEditingPersonnel(null);
+  };
+
+  const handleDeletePersonnel = async (person: any) => {
+    if (!confirm(`"${person.firstName} ${person.lastName || ""}" isimli personeli silmek istediğinize emin misiniz?`)) return;
+    const res = await deleteStaff(person.id);
+    if (res.success) {
+      setPersonnel(personnel.filter(p => p.id !== person.id));
+      router.refresh();
+    } else {
+      alert(res.error || "Personel silinirken hata oluştu.");
+    }
   };
 
   const [editingExpense, setEditingExpense] = useState<any>(null);
@@ -235,7 +252,7 @@ export default function ClientPage({
             <div class="info-item" style="text-align: right;">
               <strong>İşe Giriş Tarihi:</strong> ${p.startDate ? formatDateLocal(p.startDate) : "-"}<br/>
               ${p.endDate ? `<strong>İşten Çıkış Tarihi:</strong> ${formatDateLocal(p.endDate)}<br/>` : ""}
-              <strong style="font-size: 14px; color: #ef4444;">Net Maaş Borç Bakiyesi:</strong> <span style="font-size: 14px; font-weight: 900; color: #ef4444;">${formatCurrencyLocal(ledgerWithBalance[ledgerWithBalance.length - 1]?.balance || 0)}</span>
+              <strong style="font-size: 14px; color: #ef4444;">Net Cari Borç Bakiyesi:</strong> <span style="font-size: 14px; font-weight: 900; color: #ef4444;">${formatCurrencyLocal(ledgerWithBalance[ledgerWithBalance.length - 1]?.balance || 0)}</span>
             </div>
           </div>
           
@@ -273,7 +290,9 @@ export default function ClientPage({
     printWindow.document.close();
   };
 
-  const totalMonthlyPayroll = personnel.reduce((sum, p) => sum + p.salary, 0);
+  const activePersonnel = personnel.filter(p => !p.endDate);
+  const totalMonthlyPayroll = activePersonnel.reduce((sum, p) => sum + (p.salary || 0), 0);
+  const totalMonthlySGK = activePersonnel.reduce((sum, p) => sum + (p.insurancePremium || 0), 0);
   const totalOfficeExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
 
   return (
@@ -312,7 +331,7 @@ export default function ClientPage({
         </div>
       </div>
 
-      <div className="flex bg-slate-100 p-1.5 rounded-2xl w-fit">
+      <div className="flex flex-wrap bg-slate-100 p-1.5 rounded-2xl w-fit gap-1">
         <button
           onClick={() => setActiveTab("PERSONNEL")}
           className={`px-6 py-2.5 text-sm font-black rounded-xl transition-all flex items-center gap-2 ${
@@ -354,14 +373,24 @@ export default function ClientPage({
             <div className="premium-card p-6 border-l-4 border-l-blue-600 bg-white flex justify-between items-center">
               <div>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Aktif Çalışan Sayısı</p>
-                <p className="text-3xl font-black text-slate-900 mt-1">{personnel.length} <span className="text-sm text-slate-500">Kişi</span></p>
+                <p className="text-3xl font-black text-slate-900 mt-1">
+                  {activePersonnel.length} <span className="text-sm text-slate-500">Kişi</span>
+                  {personnel.length > activePersonnel.length && (
+                    <span className="text-xs text-slate-400 ml-2 font-bold">(Toplam: {personnel.length})</span>
+                  )}
+                </p>
               </div>
               <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center"><Users size={24}/></div>
             </div>
             <div className="premium-card p-6 border-l-4 border-l-amber-500 bg-white flex justify-between items-center">
               <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Aylık Tahmini Net Maaş Yükü</p>
-                <p className="text-3xl font-black text-amber-600 mt-1">{formatCurrency(totalMonthlyPayroll)}</p>
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Aylık Aktif Maaş + SGK Yükü</p>
+                <p className="text-3xl font-black text-amber-600 mt-1">{formatCurrency(totalMonthlyPayroll + totalMonthlySGK)}</p>
+                {totalMonthlySGK > 0 && (
+                  <p className="text-[10px] font-bold text-slate-400 mt-1">
+                    Net Maaş: {formatCurrency(totalMonthlyPayroll)} | SGK Primi: {formatCurrency(totalMonthlySGK)}
+                  </p>
+                )}
               </div>
               <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center"><Wallet size={24}/></div>
             </div>
@@ -377,7 +406,7 @@ export default function ClientPage({
                   <tr className="bg-slate-50/50 text-[10px] font-black text-slate-400 uppercase tracking-widest">
                     <th className="p-4 border-b border-slate-100">Personel</th>
                     <th className="p-4 border-b border-slate-100">İletişim</th>
-                    <th className="p-4 border-b border-slate-100">Aylık Net Maaş</th>
+                    <th className="p-4 border-b border-slate-100">Aylık Net Maaş & SGK</th>
                     <th className="p-4 border-b border-slate-100 text-right">İşlemler</th>
                   </tr>
                 </thead>
@@ -405,11 +434,21 @@ export default function ClientPage({
                         </div>
                       </td>
                       <td className="p-4 text-xs font-semibold text-slate-600">
-                        {p.phone} <br/> <span className="text-slate-400 font-medium">{p.address}</span>
+                        <div>{p.phone || "-"}</div>
+                        {p.email && <div className="text-slate-400 font-medium">{p.email}</div>}
+                        {p.address && <div className="text-slate-400 font-medium">{p.address}</div>}
                       </td>
-                      <td className="p-4 font-black text-slate-900">{formatCurrency(p.salary)}</td>
-                      <td className="p-4 text-right">
+                      <td className="p-4">
+                        <div className="font-black text-slate-900">{formatCurrency(p.salary)}</div>
+                        {(p.insurancePremium || 0) > 0 && (
+                          <div className="text-[10px] font-bold text-emerald-700 mt-0.5">
+                            SGK: {formatCurrency(p.insurancePremium)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-4 text-right space-x-3">
                         <button onClick={() => {setEditingPersonnel(p); setIsPersonnelFormOpen(true);}} className="text-blue-600 font-bold text-xs hover:underline">Düzenle</button>
+                        <button onClick={() => handleDeletePersonnel(p)} className="text-red-600 font-bold text-xs hover:underline">Sil</button>
                       </td>
                     </tr>
                   ))}
@@ -537,11 +576,10 @@ export default function ClientPage({
                   value={selectedAccrualPeriod}
                   onChange={(e) => setSelectedAccrualPeriod(e.target.value)}
                 >
-                  {/* Last 6 months and next 2 months for flexibilities */}
                   {(() => {
                     const periods = [];
                     const d = new Date();
-                    d.setMonth(d.getMonth() + 2); // Start from 2 months ahead
+                    d.setMonth(d.getMonth() + 2);
                     for (let i = 0; i < 12; i++) {
                       const yr = d.getFullYear();
                       const mn = String(d.getMonth() + 1).padStart(2, "0");
@@ -590,9 +628,9 @@ export default function ClientPage({
                   <tr className="bg-slate-50/50 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
                     <th className="p-4">Personel / Görev</th>
                     <th className="p-4">İşe Giriş Tarihi</th>
-                    <th className="p-4 text-right">Net Maaş Tahakkuku</th>
-                    <th className="p-4 text-right text-emerald-600">Ödenen Net Maaş</th>
-                    <th className="p-4 text-right">Kalan Net Maaş Borcu</th>
+                    <th className="p-4 text-right">Maaş & SGK Tahakkuku</th>
+                    <th className="p-4 text-right text-emerald-600">Ödenen (Maaş & SGK)</th>
+                    <th className="p-4 text-right">Kalan Cari Borç</th>
                     <th className="p-4 text-center">İşlemler</th>
                   </tr>
                 </thead>
@@ -601,18 +639,20 @@ export default function ClientPage({
                     const accruals = p.accruals || [];
                     const payments = p.payments || [];
                     
-                    const totalSalaryAccrued = accruals.reduce((sum: number, a: any) => sum + a.salary, 0);
-                    const totalAccrued = totalSalaryAccrued;
+                    const totalSalaryAccrued = accruals.reduce((sum: number, a: any) => sum + (a.salary || 0), 0);
+                    const totalSgkAccrued = accruals.reduce((sum: number, a: any) => sum + (a.insurancePremium || 0), 0);
+                    const totalAccrued = totalSalaryAccrued + totalSgkAccrued;
                     
-                    const totalSalaryPaid = payments.filter((py: any) => py.paymentType === "MAAS").reduce((sum: number, py: any) => sum + py.amount, 0);
-                    const totalPaid = totalSalaryPaid;
+                    const totalSalaryPaid = payments.filter((py: any) => py.paymentType === "MAAS" || !py.paymentType).reduce((sum: number, py: any) => sum + py.amount, 0);
+                    const totalSgkPaid = payments.filter((py: any) => py.paymentType === "SGK").reduce((sum: number, py: any) => sum + py.amount, 0);
+                    const totalPaid = totalSalaryPaid + totalSgkPaid;
                     
                     const balance = totalAccrued - totalPaid;
                     const isExpanded = expandedStaffId === p.id;
                     
                     return (
-                      <>
-                        <tr key={p.id} className="hover:bg-slate-50/30 transition-all font-semibold">
+                      <Fragment key={p.id}>
+                        <tr className="hover:bg-slate-50/30 transition-all font-semibold">
                           <td className="p-4">
                             <div className="font-bold text-slate-900">{p.firstName} {p.lastName}</div>
                             <div className="text-[10px] text-slate-400 font-semibold uppercase">{p.title || "Çalışan"}</div>
@@ -621,8 +661,22 @@ export default function ClientPage({
                             <div>Giriş: {p.startDate ? formatDate(p.startDate) : "-"}</div>
                             {p.endDate && <div className="text-red-500 font-bold mt-0.5">Çıkış: {formatDate(p.endDate)}</div>}
                           </td>
-                          <td className="p-4 text-right font-black text-slate-800">{formatCurrency(totalSalaryAccrued)}</td>
-                          <td className="p-4 text-right font-black text-emerald-600">{formatCurrency(totalSalaryPaid)}</td>
+                          <td className="p-4 text-right">
+                            <div className="font-black text-slate-800">{formatCurrency(totalAccrued)}</div>
+                            {totalSgkAccrued > 0 && (
+                              <div className="text-[10px] text-slate-400 font-bold">
+                                Maaş: {formatCurrency(totalSalaryAccrued)} | SGK: {formatCurrency(totalSgkAccrued)}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-4 text-right">
+                            <div className="font-black text-emerald-600">{formatCurrency(totalPaid)}</div>
+                            {totalSgkPaid > 0 && (
+                              <div className="text-[10px] text-emerald-600/70 font-bold">
+                                Maaş: {formatCurrency(totalSalaryPaid)} | SGK: {formatCurrency(totalSgkPaid)}
+                              </div>
+                            )}
+                          </td>
                           <td className="p-4 text-right font-black">
                             <span className={balance > 0 ? "text-red-600 bg-red-50 px-2.5 py-1.5 rounded-xl border border-red-100" : "text-emerald-600 bg-emerald-50 px-2.5 py-1.5 rounded-xl border border-emerald-100"}>
                               {formatCurrency(balance)}
@@ -650,7 +704,7 @@ export default function ClientPage({
                           const activeSubTab = subTabs[p.id] || "SUMMARY";
                           return (
                             <tr key={`${p.id}-expanded`}>
-                              <td colSpan={8} className="bg-slate-50/50 p-6 border-y border-slate-100">
+                              <td colSpan={6} className="bg-slate-50/50 p-6 border-y border-slate-100">
                                 <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm max-w-4xl mx-auto space-y-4 animate-in fade-in duration-200">
                                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-100 pb-3 gap-3">
                                     <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wide">
@@ -692,16 +746,17 @@ export default function ClientPage({
                                           <thead>
                                             <tr className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
                                               <th className="py-2.5">Dönem</th>
-                                              <th className="py-2.5 text-right">Tahakkuk Eden Net Maaş</th>
-                                              <th className="py-2.5 text-right text-emerald-600">Ödenen Net Maaş</th>
+                                              <th className="py-2.5 text-right">Tahakkuk (Maaş + SGK)</th>
+                                              <th className="py-2.5 text-right text-emerald-600">Ödenen</th>
                                               <th className="py-2.5 text-right">Kalan Dönem Borcu</th>
                                             </tr>
                                           </thead>
                                           <tbody className="divide-y divide-slate-100">
                                             {accruals.map((ac: any) => {
                                               const periodPayments = payments.filter((py: any) => py.accrualId === ac.id);
-                                              const pSalaryPaid = periodPayments.filter((py: any) => py.paymentType === "MAAS").reduce((sum: number, py: any) => sum + py.amount, 0);
-                                              const periodBalance = ac.salary - pSalaryPaid;
+                                              const pTotalPaid = periodPayments.reduce((sum: number, py: any) => sum + py.amount, 0);
+                                              const periodAccrued = (ac.salary || 0) + (ac.insurancePremium || 0);
+                                              const periodBalance = periodAccrued - pTotalPaid;
                                               
                                               const [yr, mn] = ac.period.split("-");
                                               const mnName = [
@@ -712,8 +767,15 @@ export default function ClientPage({
                                               return (
                                                 <tr key={ac.id} className="hover:bg-slate-50/50">
                                                   <td className="py-3 font-bold text-slate-800">{mnName} {yr}</td>
-                                                  <td className="py-3 text-right font-black text-slate-700">{formatCurrency(ac.salary)}</td>
-                                                  <td className="py-3 text-right font-black text-emerald-600">{formatCurrency(pSalaryPaid)}</td>
+                                                  <td className="py-3 text-right font-black text-slate-700">
+                                                    {formatCurrency(periodAccrued)}
+                                                    {(ac.insurancePremium || 0) > 0 && (
+                                                      <span className="block text-[9px] text-slate-400 font-semibold">
+                                                        Maaş: {formatCurrency(ac.salary)} + SGK: {formatCurrency(ac.insurancePremium)}
+                                                      </span>
+                                                    )}
+                                                  </td>
+                                                  <td className="py-3 text-right font-black text-emerald-600">{formatCurrency(pTotalPaid)}</td>
                                                   <td className="py-3 text-right font-black">
                                                     <span className={periodBalance > 0 ? "text-red-600" : "text-emerald-600"}>
                                                       {formatCurrency(periodBalance)}
@@ -745,6 +807,16 @@ export default function ClientPage({
                                           amount: ac.salary,
                                           isDebit: true
                                         });
+                                        if ((ac.insurancePremium || 0) > 0) {
+                                          ledgerEntries.push({
+                                            id: `accrual-sgk-${ac.id}`,
+                                            date: accrualDate,
+                                            type: "TAHAKKUK",
+                                            description: `${monthNames[month - 1]} ${year} SGK Prim Tahakkuku`,
+                                            amount: ac.insurancePremium,
+                                            isDebit: true
+                                          });
+                                        }
                                       });
                                       
                                       payments.forEach((py: any) => {
@@ -752,7 +824,7 @@ export default function ClientPage({
                                           id: `payment-${py.id}`,
                                           date: new Date(py.date),
                                           type: py.paymentType || "MAAS",
-                                          description: py.description || "Maaş Ödemesi",
+                                          description: py.description || (py.paymentType === "SGK" ? "SGK Prim Ödemesi" : "Maaş Ödemesi"),
                                           amount: py.amount,
                                           isDebit: false
                                         });
@@ -809,36 +881,36 @@ export default function ClientPage({
                                                   <th className="p-3 text-right">Kalan Bakiye</th>
                                                 </tr>
                                               </thead>
-                                            <tbody className="divide-y divide-slate-100">
-                                              {ledgerWithBalance.map((entry) => (
-                                                <tr key={entry.id} className="hover:bg-slate-50/50">
-                                                  <td className="p-3 text-slate-500">{formatDate(entry.date)}</td>
-                                                  <td className="p-3">
-                                                    <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${
-                                                      entry.isDebit 
-                                                        ? "bg-amber-50 text-amber-600 border border-amber-100" 
-                                                        : "bg-emerald-50 text-emerald-600 border border-emerald-100"
-                                                    }`}>
-                                                      {entry.isDebit ? "Tahakkuk" : "Ödeme"}
-                                                    </span>
-                                                  </td>
-                                                  <td className="p-3 text-slate-700">{entry.description}</td>
-                                                  <td className="p-3 text-right font-bold text-slate-800">
-                                                    {entry.isDebit ? formatCurrency(entry.amount) : "-"}
-                                                  </td>
-                                                  <td className="p-3 text-right font-bold text-emerald-600">
-                                                    {!entry.isDebit ? formatCurrency(entry.amount) : "-"}
-                                                  </td>
-                                                  <td className="p-3 text-right font-black text-slate-900">
-                                                    {formatCurrency(entry.balance)}
-                                                  </td>
-                                                </tr>
-                                              ))}
-                                            </tbody>
-                                          </table>
+                                              <tbody className="divide-y divide-slate-100">
+                                                {ledgerWithBalance.map((entry) => (
+                                                  <tr key={entry.id} className="hover:bg-slate-50/50">
+                                                    <td className="p-3 text-slate-500">{formatDate(entry.date)}</td>
+                                                    <td className="p-3">
+                                                      <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${
+                                                        entry.isDebit 
+                                                          ? "bg-amber-50 text-amber-600 border border-amber-100" 
+                                                          : "bg-emerald-50 text-emerald-600 border border-emerald-100"
+                                                      }`}>
+                                                        {entry.isDebit ? "Tahakkuk" : "Ödeme"}
+                                                      </span>
+                                                    </td>
+                                                    <td className="p-3 text-slate-700">{entry.description}</td>
+                                                    <td className="p-3 text-right font-bold text-slate-800">
+                                                      {entry.isDebit ? formatCurrency(entry.amount) : "-"}
+                                                    </td>
+                                                    <td className="p-3 text-right font-bold text-emerald-600">
+                                                      {!entry.isDebit ? formatCurrency(entry.amount) : "-"}
+                                                    </td>
+                                                    <td className="p-3 text-right font-black text-slate-900">
+                                                      {formatCurrency(entry.balance)}
+                                                    </td>
+                                                  </tr>
+                                                ))}
+                                              </tbody>
+                                            </table>
+                                          </div>
                                         </div>
-                                      </div>
-                                    );
+                                      );
                                     })()
                                   )}
                                 </div>
@@ -846,7 +918,7 @@ export default function ClientPage({
                             </tr>
                           );
                         })()}
-                      </>
+                      </Fragment>
                     );
                   })}
                 </tbody>

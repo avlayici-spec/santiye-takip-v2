@@ -2,6 +2,7 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { auth } from "@/auth";
 
 export async function getExpenses() {
   try {
@@ -33,34 +34,24 @@ export async function getExpenses() {
 
 export async function createExpense(data: any) {
   try {
-    const result = await prisma.$transaction(async (tx) => {
-      const expense = await tx.expense.create({
-        data: {
-          siteId: data.siteId || null,
-          projectId: data.projectId || null,
-          categoryId: data.categoryId,
-          subCategoryId: data.subCategoryId,
-          amount: data.amount ? parseFloat(data.amount) : 0,
-          date: data.date ? new Date(data.date) : new Date(),
-          description: data.description,
-          documentNo: data.documentNo || null,
-          supplier: data.supplier || null,
-          paidBy: data.paidBy || "BIZ",
-          accountId: data.accountId || null,
-          expenseType: (data.projectId || data.siteId) ? "SANTIYE" : "OFIS"
-        },
-        include: {
-          project: true,
-          site: true,
-          category: true,
-          subCategory: true,
-          account: true
-        }
-      });
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
 
-      // Kasa/Banka/Ortak hesabı seçildiyse (veya paidBy üzerinden otomatik bulunduysa) hareket logla ve bakiyeyi güncelle
-      let targetAccountId = data.accountId;
-      if (!targetAccountId && data.paidBy) {
+    const result = await prisma.$transaction(async (tx) => {
+      let targetAccountId = data.accountId || null;
+      let resolvedPaidBy = data.paidBy || "BIZ";
+
+      if (targetAccountId) {
+        const chosenAcc = await tx.account.findUnique({ where: { id: targetAccountId } });
+        if (chosenAcc) {
+          if (chosenAcc.type === "ORTAK") {
+            const isPartnerFirm = chosenAcc.name.toLowerCase().includes("ortak") || chosenAcc.name.includes("2.");
+            resolvedPaidBy = isPartnerFirm ? "ORTAK" : "BIZ";
+          } else {
+            resolvedPaidBy = "ORTAK_KASA";
+          }
+        }
+      } else if (data.paidBy) {
         if (data.paidBy === "ORTAK") {
           const ortakAcc = await tx.account.findFirst({
             where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Ortak" } }, { name: { contains: "2." } }] }
@@ -77,15 +68,39 @@ export async function createExpense(data: any) {
           }) || await tx.account.findFirst({ where: { isActive: true, type: "KASA" } });
           if (merkezAcc) targetAccountId = merkezAcc.id;
         }
-        if (targetAccountId) {
-          await tx.expense.update({ where: { id: expense.id }, data: { accountId: targetAccountId } });
-        }
       }
+
+      const expType = (data.projectId || data.siteId) ? "SANTIYE" : "OFIS";
+      const amt = data.amount ? parseFloat(data.amount) : 0;
+      const expDate = data.date ? new Date(data.date) : new Date();
+
+      const expense = await tx.expense.create({
+        data: {
+          siteId: data.siteId || null,
+          projectId: data.projectId || null,
+          categoryId: data.categoryId,
+          subCategoryId: data.subCategoryId,
+          amount: amt,
+          date: expDate,
+          description: data.description,
+          documentNo: data.documentNo || null,
+          supplier: data.supplier || null,
+          paidBy: resolvedPaidBy,
+          accountId: targetAccountId,
+          expenseType: expType
+        },
+        include: {
+          project: true,
+          site: true,
+          category: true,
+          subCategory: true,
+          account: true
+        }
+      });
 
       if (targetAccountId) {
         const acc = await tx.account.findUnique({ where: { id: targetAccountId } });
         if (acc) {
-          const amt = data.amount ? parseFloat(data.amount) : 0;
           const isPartner = acc.type === "ORTAK";
 
           await tx.transaction.create({
@@ -93,9 +108,9 @@ export async function createExpense(data: any) {
               accountId: acc.id,
               type: "GIDER",
               amount: amt,
-              category: "SANTIYE_GIDERI",
-              description: data.description || "Şantiye Gideri",
-              date: data.date ? new Date(data.date) : new Date(),
+              category: expType === "OFIS" ? "OFIS_GIDERI" : "SANTIYE_GIDERI",
+              description: data.description || (expType === "OFIS" ? "Ofis Gideri" : "Şantiye Gideri"),
+              date: expDate,
               expenseId: expense.id
             }
           });
@@ -142,8 +157,8 @@ export async function createExpense(data: any) {
             data: {
               staffId: data.staffId,
               accrualId: accrual.id,
-              amount: data.amount ? parseFloat(data.amount) : 0,
-              date: data.date ? new Date(data.date) : new Date(),
+              amount: amt,
+              date: expDate,
               description: data.description || `${data.period} dönemi ${data.paymentType === "MAAS" ? "Maaş" : "SGK"} Ödemesi`,
               paymentType: data.paymentType,
               expenseId: expense.id
@@ -170,6 +185,9 @@ export async function createExpense(data: any) {
 
 export async function updateExpense(id: string, data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     const result = await prisma.$transaction(async (tx) => {
       // 1. Önce mevcut gideri ve eski hesap bağlantısını al
       const oldExp = await tx.expense.findUnique({
@@ -177,33 +195,7 @@ export async function updateExpense(id: string, data: any) {
         include: { account: true }
       });
 
-      // 2. Gideri güncelle
-      const expense = await tx.expense.update({
-        where: { id },
-        data: {
-          siteId: data.siteId || null,
-          projectId: data.projectId || null,
-          categoryId: data.categoryId,
-          subCategoryId: data.subCategoryId,
-          amount: data.amount ? parseFloat(data.amount) : 0,
-          date: data.date ? new Date(data.date) : new Date(),
-          description: data.description,
-          documentNo: data.documentNo || null,
-          supplier: data.supplier || null,
-          paidBy: data.paidBy || "BIZ",
-          accountId: data.accountId || null,
-          expenseType: (data.projectId || data.siteId) ? "SANTIYE" : "OFIS"
-        },
-        include: {
-          project: true,
-          site: true,
-          category: true,
-          subCategory: true,
-          account: true
-        }
-      });
-
-      // 3. Eski bir hesap bağlantısı varsa, o hesabın bakiyesini geri al ve eski hareketi sil
+      // 2. Eski bir hesap bağlantısı varsa, o hesabın bakiyesini geri al ve eski hareketi sil
       if (oldExp && oldExp.accountId && oldExp.account) {
         const isPartner = oldExp.account.type === "ORTAK";
         await tx.account.update({
@@ -219,9 +211,21 @@ export async function updateExpense(id: string, data: any) {
         });
       }
 
-      // 4. Yeni bir hesap seçildiyse (veya paidBy üzerinden otomatik bulunduysa), yeni hesabın bakiyesini güncelle ve hareket oluştur
-      let targetAccountId = data.accountId;
-      if (!targetAccountId && data.paidBy) {
+      // 3. Yeni hesap ve paidBy bilgisini belirle
+      let targetAccountId = data.accountId || null;
+      let resolvedPaidBy = data.paidBy || "BIZ";
+
+      if (targetAccountId) {
+        const chosenAcc = await tx.account.findUnique({ where: { id: targetAccountId } });
+        if (chosenAcc) {
+          if (chosenAcc.type === "ORTAK") {
+            const isPartnerFirm = chosenAcc.name.toLowerCase().includes("ortak") || chosenAcc.name.includes("2.");
+            resolvedPaidBy = isPartnerFirm ? "ORTAK" : "BIZ";
+          } else {
+            resolvedPaidBy = "ORTAK_KASA";
+          }
+        }
+      } else if (data.paidBy) {
         if (data.paidBy === "ORTAK") {
           const ortakAcc = await tx.account.findFirst({
             where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Ortak" } }, { name: { contains: "2." } }] }
@@ -238,15 +242,41 @@ export async function updateExpense(id: string, data: any) {
           }) || await tx.account.findFirst({ where: { isActive: true, type: "KASA" } });
           if (merkezAcc) targetAccountId = merkezAcc.id;
         }
-        if (targetAccountId) {
-          await tx.expense.update({ where: { id: expense.id }, data: { accountId: targetAccountId } });
-        }
       }
+
+      const expType = (data.projectId || data.siteId) ? "SANTIYE" : "OFIS";
+      const amt = data.amount ? parseFloat(data.amount) : 0;
+      const expDate = data.date ? new Date(data.date) : new Date();
+
+      // 4. Gideri güncelle
+      const expense = await tx.expense.update({
+        where: { id },
+        data: {
+          siteId: data.siteId || null,
+          projectId: data.projectId || null,
+          categoryId: data.categoryId,
+          subCategoryId: data.subCategoryId,
+          amount: amt,
+          date: expDate,
+          description: data.description,
+          documentNo: data.documentNo || null,
+          supplier: data.supplier || null,
+          paidBy: resolvedPaidBy,
+          accountId: targetAccountId,
+          expenseType: expType
+        },
+        include: {
+          project: true,
+          site: true,
+          category: true,
+          subCategory: true,
+          account: true
+        }
+      });
 
       if (targetAccountId) {
         const acc = await tx.account.findUnique({ where: { id: targetAccountId } });
         if (acc) {
-          const amt = data.amount ? parseFloat(data.amount) : 0;
           const isPartner = acc.type === "ORTAK";
 
           await tx.transaction.create({
@@ -254,9 +284,9 @@ export async function updateExpense(id: string, data: any) {
               accountId: acc.id,
               type: "GIDER",
               amount: amt,
-              category: "SANTIYE_GIDERI",
-              description: data.description || "Şantiye Gideri",
-              date: data.date ? new Date(data.date) : new Date(),
+              category: expType === "OFIS" ? "OFIS_GIDERI" : "SANTIYE_GIDERI",
+              description: data.description || (expType === "OFIS" ? "Ofis Gideri" : "Şantiye Gideri"),
+              date: expDate,
               expenseId: expense.id
             }
           });
@@ -272,14 +302,18 @@ export async function updateExpense(id: string, data: any) {
         }
       }
 
-      // Eğer personel ödemesi güncelleniyorsa ödeme tablosundaki tutarı da güncelle
+      // Eğer personel ödemesi güncelleniyorsa ödeme tablosundaki tutarı ve ödeme tipini de güncelle
+      const updateStaffPayData: any = {
+        amount: amt,
+        date: expDate,
+        description: data.description
+      };
+      if (data.paymentType) {
+        updateStaffPayData.paymentType = data.paymentType;
+      }
       await tx.staffPayment.updateMany({
         where: { expenseId: id },
-        data: {
-          amount: data.amount ? parseFloat(data.amount) : 0,
-          date: data.date ? new Date(data.date) : new Date(),
-          description: data.description
-        }
+        data: updateStaffPayData
       });
 
       return expense;
@@ -305,6 +339,9 @@ export async function updateExpense(id: string, data: any) {
 
 export async function deleteExpense(id: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem" };
+
     await prisma.$transaction(async (tx) => {
       const exp = await tx.expense.findUnique({
         where: { id },
@@ -323,6 +360,8 @@ export async function deleteExpense(id: string) {
         });
       }
 
+      await tx.transaction.deleteMany({ where: { expenseId: id } });
+      await tx.staffPayment.deleteMany({ where: { expenseId: id } });
       await tx.expense.delete({ where: { id } });
     });
 

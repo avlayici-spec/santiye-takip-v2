@@ -1,15 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { X, Calendar, User, Phone, Mail, Building, Layers, Check, Coins, AlertCircle } from "lucide-react";
+import { X, User, Phone, Mail, Building, Layers, Check, Coins, AlertCircle, Users } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
-export function SaleDetails({ sale, onClose, onCollectPayment }: {
+export function SaleDetails({ sale, accounts = [], onClose, onCollectPayment, onPayCommission }: {
   sale: any,
+  accounts?: any[],
   onClose: () => void,
-  onCollectPayment: (saleId: string, installmentId: string) => void
+  onCollectPayment: (saleId: string, installmentId: string, accountId?: string) => void,
+  onPayCommission?: (saleId: string, commissionId: string, accountId?: string) => void
 }) {
   const customer = sale.customer || { name: "Bilinmeyen Müşteri", phone: "", email: "" };
+  const liquidAccounts = accounts.filter(a => a.type === "KASA" || a.type === "BANKA" || a.type === "POS");
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(liquidAccounts[0]?.id || accounts[0]?.id || "");
   
   // Ödeme Planı Hesaplamaları
   const totalPaid = sale.paymentPlan
@@ -17,7 +21,7 @@ export function SaleDetails({ sale, onClose, onCollectPayment }: {
     .reduce((sum: any, p: any) => sum + p.amount, 0);
 
   const totalRemaining = sale.salePrice - totalPaid;
-  const paymentProgress = (totalPaid / sale.salePrice) * 100;
+  const paymentProgress = sale.salePrice > 0 ? (totalPaid / sale.salePrice) * 100 : 0;
 
   return (
     <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
@@ -113,6 +117,67 @@ export function SaleDetails({ sale, onClose, onCollectPayment }: {
             </div>
           </div>
 
+          {/* Kasa / Banka Seçimi (Tahsilat veya Komisyon Ödemesi için) */}
+          {accounts.length > 0 && (
+            <div className="p-3.5 bg-indigo-50/70 border border-indigo-200/70 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <label className="text-xs font-black text-indigo-800 uppercase tracking-wider shrink-0">
+                🏦 İşlem Kasa / Banka Hesabı:
+              </label>
+              <select
+                className="flex-1 px-3 py-2 rounded-lg border border-indigo-200 bg-white text-xs font-bold text-slate-800 focus:outline-none"
+                value={selectedAccountId}
+                onChange={(e) => setSelectedAccountId(e.target.value)}
+              >
+                {(liquidAccounts.length > 0 ? liquidAccounts : accounts).map((acc: any) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name} ({acc.type}) — Bakiye: {formatCurrency(acc.currentBalance)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Emlakçı Komisyon Bilgisi */}
+          {sale.commission && sale.commission.amount > 0 && (
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                  <Users size={13} className="text-blue-600" />
+                  Emlakçı / Aracı Komisyonu
+                </span>
+                <p className="text-sm font-black text-slate-900">
+                  {sale.commission.agentName} — <span className="text-red-600">{formatCurrency(sale.commission.amount)}</span>
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {sale.commission.isPaid ? (
+                  <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-black bg-green-100 text-green-700 uppercase tracking-wider">
+                    <Check size={12} /> Komisyon Ödendi
+                  </span>
+                ) : (
+                  <>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black bg-amber-50 text-amber-700 border border-amber-200 uppercase tracking-wider">
+                      Bekliyor
+                    </span>
+                    {onPayCommission && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (confirm(`${sale.commission.agentName} için ${formatCurrency(sale.commission.amount)} komisyon ödemesini onaylıyor musunuz? Seçili kasadan düşülecektir.`)) {
+                            onPayCommission(sale.id, sale.commission.id, selectedAccountId);
+                          }
+                        }}
+                        className="bg-blue-600 hover:bg-blue-700 text-white font-extrabold px-3 py-1.5 rounded-lg text-[10px] transition-all shadow-sm cursor-pointer"
+                      >
+                        Komisyonu Öde
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Taksit Listesi */}
           <div className="space-y-3">
             <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest border-b border-slate-100 pb-2 flex items-center gap-1.5">
@@ -132,40 +197,50 @@ export function SaleDetails({ sale, onClose, onCollectPayment }: {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {sale.paymentPlan.map((inst: any) => (
-                    <tr key={inst.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="p-3 font-bold text-slate-700">{inst.label || "Taksit"}</td>
-                      <td className="p-3 font-semibold text-slate-500">{formatDate(inst.dueDate)}</td>
-                      <td className="p-3 font-black text-slate-900">{formatCurrency(inst.amount)}</td>
-                      <td className="p-3">
-                        {inst.isPaid ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[9px] font-black bg-green-100 text-green-700 uppercase tracking-wider">
-                            <Check size={10} />
-                            Tahsil Edildi
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[9px] font-black bg-amber-50 text-amber-700 uppercase tracking-wider border border-amber-100/50">
-                            <AlertCircle size={10} />
-                            Bekliyor
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-3 text-right">
-                        {!inst.isPaid && (
-                          <button
-                            onClick={() => {
-                              if (confirm(`${inst.label || "Taksit"} tutarı olan ${formatCurrency(inst.amount)} tahsil edildi olarak işaretlenecek. Emin misiniz?`)) {
-                                onCollectPayment(sale.id, inst.id);
-                              }
-                            }}
-                            className="bg-green-600 hover:bg-green-500 text-white font-extrabold px-3 py-1 rounded-lg hover:shadow-md transition-all active:scale-95 text-[10px]"
-                          >
-                            Tahsil Et
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {sale.paymentPlan.map((inst: any, index: number) => {
+                    const instLabel = inst.label || (sale.paymentPlan.length === 1 ? "Peşinat" : `${index + 1}. Taksit`);
+                    return (
+                      <tr key={inst.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="p-3 font-bold text-slate-700">
+                          {instLabel}
+                          {inst.account?.name && (
+                            <span className="block text-[9px] text-slate-400 font-semibold mt-0.5">
+                              🏦 {inst.account.name}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 font-semibold text-slate-500">{formatDate(inst.dueDate)}</td>
+                        <td className="p-3 font-black text-slate-900">{formatCurrency(inst.amount)}</td>
+                        <td className="p-3">
+                          {inst.isPaid ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[9px] font-black bg-green-100 text-green-700 uppercase tracking-wider">
+                              <Check size={10} />
+                              Tahsil Edildi
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[9px] font-black bg-amber-50 text-amber-700 uppercase tracking-wider border border-amber-100/50">
+                              <AlertCircle size={10} />
+                              Bekliyor
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-right">
+                          {!inst.isPaid && (
+                            <button
+                              onClick={() => {
+                                if (confirm(`${instLabel} tutarı olan ${formatCurrency(inst.amount)} tahsil edildi olarak işaretlenecek ve seçili kasaya eklenecek. Emin misiniz?`)) {
+                                  onCollectPayment(sale.id, inst.id, selectedAccountId);
+                                }
+                              }}
+                              className="bg-green-600 hover:bg-green-500 text-white font-extrabold px-3 py-1 rounded-lg hover:shadow-md transition-all active:scale-95 text-[10px] cursor-pointer"
+                            >
+                              Tahsil Et
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

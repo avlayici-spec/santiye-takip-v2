@@ -19,7 +19,12 @@ export function ContractForm({
   onClose: () => void, 
   onSave: (data: any) => void 
 }) {
-  const [selectedSiteId, setSelectedSiteId] = useState(initialData?.project?.siteId || "");
+  const hasSitelessProjects = projects.some(p => !p.siteId);
+  const initialSiteVal = initialData?.project?.siteId
+    ? initialData.project.siteId
+    : (initialData?.projectId && !initialData?.project?.siteId ? "SITELESS" : (sites[0]?.id || (hasSitelessProjects ? "SITELESS" : "")));
+
+  const [selectedSiteId, setSelectedSiteId] = useState(initialSiteVal);
   const [formData, setFormData] = useState({
     id: initialData?.id || undefined,
     projectId: initialData?.projectId || "",
@@ -44,12 +49,12 @@ export function ContractForm({
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
+  const filteredProjects = selectedSiteId === "SITELESS"
+    ? projects.filter(p => !p.siteId)
+    : projects.filter(p => p.siteId === selectedSiteId);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSiteId) {
-      setErrorMsg("Lütfen şantiye seçin.");
-      return;
-    }
     if (!formData.projectId) {
       setErrorMsg("Lütfen blok/proje seçin.");
       return;
@@ -130,6 +135,9 @@ export function ContractForm({
                 {sites.map(s => (
                   <option key={s.id} value={s.id}>{s.name}</option>
                 ))}
+                {hasSitelessProjects && (
+                  <option value="SITELESS">Bağımsız / Şantiyesiz Bloklar</option>
+                )}
               </select>
             </div>
 
@@ -147,11 +155,9 @@ export function ContractForm({
                 ) : (
                   <>
                     <option value="" disabled>Blok Seçin</option>
-                    {projects
-                      .filter(p => p.siteId === selectedSiteId)
-                      .map(p => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
+                    {filteredProjects.map(p => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
                   </>
                 )}
               </select>
@@ -277,7 +283,7 @@ export function ContractForm({
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700">Islak İmzalı Sözleşme PDF (Opsiyonel)</label>
+            <label className="text-sm font-bold text-slate-700">Islak İmzalı Sözleşme PDF / Görsel (Opsiyonel)</label>
             <input
               type="file"
               accept=".pdf, .png, .jpg, .jpeg"
@@ -314,7 +320,7 @@ export function ContractForm({
             </button>
             <button
               type="submit"
-              disabled={isSaving || !selectedSiteId || !formData.projectId || calculatedTotal <= 0}
+              disabled={isSaving || !formData.projectId || calculatedTotal <= 0}
               className="flex-1 bg-blue-600 text-white px-6 py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-blue-700 transition-colors shadow-lg shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Save size={18} />

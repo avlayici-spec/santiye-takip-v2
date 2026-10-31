@@ -8,10 +8,8 @@ import {
   FileSignature, 
   Banknote,
   Plus,
-  Hammer,
   HardHat,
   Calculator,
-  Trash2,
   AlertCircle,
   X,
   Save
@@ -81,11 +79,11 @@ export default function ClientPage({
   }, [initialContracts]);
 
   // Derive payments from contracts
-  const allPayments = contracts.flatMap(c => c.payments.map((p: any) => ({ ...p, contractId: c.id })));
-  const [payments, setPayments] = useState(allPayments.sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+  const allPayments = contracts.flatMap(c => (c.payments || []).map((p: any) => ({ ...p, contractId: c.id })));
+  const [payments, setPayments] = useState(allPayments.sort((a,b) => new Date(b.date || b.createdAt).getTime() - new Date(a.date || a.createdAt).getTime()));
 
   useEffect(() => {
-    setPayments(allPayments.sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+    setPayments(allPayments.sort((a,b) => new Date(b.date || b.createdAt).getTime() - new Date(a.date || a.createdAt).getTime()));
   }, [contracts]);
 
   const [isSubFormOpen, setIsSubFormOpen] = useState(false);
@@ -93,6 +91,30 @@ export default function ClientPage({
   const [isContractFormOpen, setIsContractFormOpen] = useState(false);
   const [editingContract, setEditingContract] = useState<any>(null);
   const [isPaymentFormOpen, setIsPaymentFormOpen] = useState(false);
+
+  const handleOpenContractFile = (url: string) => {
+    if (!url) return;
+    if (url.startsWith("data:")) {
+      try {
+        const [meta, base64] = url.split(",");
+        const mimeMatch = meta.match(/:(.*?);/);
+        const mime = mimeMatch ? mimeMatch[1] : "application/pdf";
+        const binary = atob(base64);
+        const array = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          array[i] = binary.charCodeAt(i);
+        }
+        const blob = new Blob([array], { type: mime });
+        const blobUrl = URL.createObjectURL(blob);
+        window.open(blobUrl, "_blank");
+      } catch (err) {
+        console.error("Failed to open data URL:", err);
+        window.open(url, "_blank");
+      }
+    } else {
+      window.open(url, "_blank");
+    }
+  };
 
   const handleSaveSubcontractor = async (data: any) => {
     if (editingSubcontractor) {
@@ -115,7 +137,7 @@ export default function ClientPage({
   };
 
   const handleDeletePayment = async (id: string) => {
-    if (confirm("Bu hakediş/ödeme hareketini silmek istediğinize emin misiniz? (Bağlı gider kaydı da silinecektir!)")) {
+    if (confirm("Bu hakediş/ödeme hareketini silmek istediğinize emin misiniz? (Bağlı gider ve kasa kaydı da geri alınacaktır!)")) {
       const result = await deletePayment(id);
       if (result.success) {
         router.refresh();
@@ -159,15 +181,22 @@ export default function ClientPage({
   const handleSaveContract = async (data: any) => {
     const res = await createContract(data);
     if (res.success && res.contract) {
-      // Simulate inclusion
-      const newContract = {
+      const enrichedContract = {
         ...res.contract,
-        subcontractor: subcontractors.find(s => s.id === res.contract.subcontractorId),
-        project: projects.find(p => p.id === res.contract.projectId),
-        payments: []
+        subcontractor: res.contract.subcontractor || subcontractors.find(s => s.id === res.contract.subcontractorId),
+        project: res.contract.project || projects.find(p => p.id === res.contract.projectId),
+        payments: res.contract.payments || []
       };
-      setContracts([newContract, ...contracts]);
+      const exists = contracts.some(c => c.id === enrichedContract.id);
+      if (exists) {
+        setContracts(contracts.map(c => c.id === enrichedContract.id ? enrichedContract : c));
+      } else {
+        setContracts([enrichedContract, ...contracts]);
+      }
       setIsContractFormOpen(false);
+      setEditingContract(null);
+    } else if (res.error) {
+      alert("Hata: " + res.error);
     }
   };
 
@@ -179,11 +208,13 @@ export default function ClientPage({
       // Update contract state locally
       setContracts(contracts.map(c => {
         if (c.id === data.contractId) {
-          return { ...c, payments: [newPayment, ...c.payments] };
+          return { ...c, payments: [newPayment, ...(c.payments || [])] };
         }
         return c;
       }));
       setIsPaymentFormOpen(false);
+    } else if (res.error) {
+      alert("Hata: " + res.error);
     }
   };
 
@@ -201,6 +232,7 @@ export default function ClientPage({
   };
 
   const totalCompanyDebt = subcontractors.reduce((sum, s) => sum + getSubcontractorBalance(s.id).balance, 0);
+  const activeContracts = contracts.filter(c => !c.status || c.status === "AKTIF");
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300 pb-12">
@@ -441,15 +473,15 @@ export default function ClientPage({
                           )}
                         </td>
                         <td className="p-4">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center justify-end gap-2">
                             {c.contractFileUrl && (
-                              <a 
-                                href={c.contractFileUrl} 
-                                target="_blank" 
-                                className="text-blue-600 hover:text-blue-800 text-[10px] font-bold underline px-2 py-1 bg-blue-50 rounded"
+                              <button
+                                type="button"
+                                onClick={() => handleOpenContractFile(c.contractFileUrl)}
+                                className="text-blue-600 hover:text-blue-800 text-[10px] font-bold underline px-2 py-1 bg-blue-50 rounded cursor-pointer"
                               >
                                 Sözleşme Göster
-                              </a>
+                              </button>
                             )}
                             <button
                               onClick={() => {
@@ -510,7 +542,7 @@ export default function ClientPage({
                     const proj = projects.find(proj => proj.id === c?.projectId);
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/50">
-                        <td className="p-4 text-xs font-semibold text-slate-500">{formatDate(new Date(p.createdAt))}</td>
+                        <td className="p-4 text-xs font-semibold text-slate-500">{formatDate(new Date(p.date || p.createdAt))}</td>
                         <td className="p-4">
                           <p className="font-bold text-slate-900">{sub?.name}</p>
                           <p className="text-[10px] font-bold text-slate-500">{proj?.site?.name ? `${proj.site.name} - ` : ""}{proj?.name}</p>
@@ -606,7 +638,15 @@ export default function ClientPage({
           onSave={handleSaveContract} 
         />
       )}
-      {isPaymentFormOpen && <PaymentForm contracts={contracts} subcontractors={subcontractors} projects={projects} onClose={() => setIsPaymentFormOpen(false)} onSave={handleSavePayment} />}
+      {isPaymentFormOpen && (
+        <PaymentForm
+          contracts={activeContracts}
+          subcontractors={subcontractors}
+          projects={projects}
+          onClose={() => setIsPaymentFormOpen(false)}
+          onSave={handleSavePayment}
+        />
+      )}
 
       {isTerminateModalOpen && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">

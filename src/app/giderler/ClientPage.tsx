@@ -120,11 +120,6 @@ export default function ClientPage({
     
   const digerAmount = totalAmount - kabaAmount - inceAmount - iscilikAmount;
 
-  const kabaPercent = totalAmount > 0 ? (kabaAmount / totalAmount) * 100 : 0;
-  const incePercent = totalAmount > 0 ? (inceAmount / totalAmount) * 100 : 0;
-  const iscilikPercent = totalAmount > 0 ? (iscilikAmount / totalAmount) * 100 : 0;
-  const digerPercent = totalAmount > 0 ? (digerAmount / totalAmount) * 100 : 0;
-
   // Ortaklık ve Ödeyen Taraf hesaplamaları
   const ortakPaidAmount = filteredExpenses.filter(e => 
     e.paidBy === "ORTAK" || e.account?.name?.toLowerCase().includes("ortak firma") || e.account?.name?.includes("2.")
@@ -136,7 +131,6 @@ export default function ClientPage({
 
   const merkezAccount = accounts?.find(a => a.name?.toLowerCase().includes("merkez") || a.type === "KASA" || a.name?.toLowerCase().includes("havuz"));
   const merkezKasaBalance = merkezAccount?.currentBalance || 0;
-
 
   const bizPaidAmount = filteredExpenses.filter(e => {
     const isOrtak = e.paidBy === "ORTAK" || e.account?.name?.toLowerCase().includes("ortak firma") || e.account?.name?.includes("2.");
@@ -156,7 +150,7 @@ export default function ClientPage({
   const totalPartnerDirectPaid = bizPaidAmount + ortakPaidAmount;
   const ourTargetExpense = (totalPartnerDirectPaid * ourShareRate) / 100;
   const partnerTargetExpense = (totalPartnerDirectPaid * partnerShareRate) / 100;
-  const balanceDiff = bizPaidAmount - ourTargetExpense; // >0 ise biz fazla ödedik (ortağın bize borcu var)
+  const balanceDiff = bizPaidAmount - ourTargetExpense;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
@@ -191,7 +185,7 @@ export default function ClientPage({
               value={selectedSiteId}
               onChange={(e) => {
                 setSelectedSiteId(e.target.value);
-                setSelectedProjectId("ALL"); // reset project selection
+                setSelectedProjectId("ALL");
               }}
             >
               <option value="ALL">Tüm Şantiyeler</option>
@@ -360,7 +354,6 @@ export default function ClientPage({
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {filteredExpenses.map((expense) => {
-                  const proj = projects.find(p => p.id === expense.projectId);
                   return (
                     <tr key={expense.id} className="hover:bg-slate-50/30 transition-colors group">
                       <td className="p-4 text-sm font-semibold text-slate-600 whitespace-nowrap">

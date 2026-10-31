@@ -2,10 +2,8 @@
 
 import { useState } from "react";
 import { 
-  Building2, 
   ArrowLeft, 
   Plus, 
-  User, 
   Briefcase, 
   Layers,
   ArrowUpRight,
@@ -14,7 +12,7 @@ import {
   Trash2
 } from "lucide-react";
 import Link from "next/link";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
 import { UnitForm } from "@/components/projects/UnitForm";
 import { createUnit, updateUnit, deleteUnit } from "@/app/actions/unit";
 
@@ -83,7 +81,6 @@ export default function ClientPage({ initialProject, initialSubcontracts }: { in
   const partnerTitle = initialProject.partnerName || initialProject.site?.partnerName || "Ortak Firma";
   const muteahhitBizCount = units.filter(u => u.ownerType === "MUTEAHHIT" || u.ownerType === "MUTEAHHIT_BIZ").length;
   const muteahhitOrtakCount = units.filter(u => u.ownerType === "MUTEAHHIT_ORTAK").length;
-  const ortakHavuzCount = units.filter(u => u.ownerType === "ORTAK_HAVUZ").length;
   const arsaCount = units.filter(u => u.ownerType === "ARSA_SAHIBI").length;
   const satildiCount = units.filter(u => u.status === "SATILDI").length;
 

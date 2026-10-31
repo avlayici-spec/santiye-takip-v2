@@ -2,16 +2,18 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { auth } from "@/auth";
 
 export async function getProjectDetails(projectId: string) {
   try {
     const project = await prisma.project.findUnique({
       where: { id: projectId },
       include: {
+        site: true,
         units: {
           orderBy: [
-            { floorNumber: 'asc' },
-            { unitNumber: 'asc' }
+            { floorNumber: "asc" },
+            { unitNumber: "asc" }
           ]
         },
         contracts: {
@@ -41,6 +43,9 @@ export async function getProjectDetails(projectId: string) {
 
 export async function createUnit(data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const unit = await prisma.unit.create({
       data: {
         projectId: data.projectId,
@@ -57,6 +62,7 @@ export async function createUnit(data: any) {
       }
     });
     revalidatePath(`/projeler/${data.projectId}`);
+    revalidatePath("/projeler");
     return { success: true, unit };
   } catch (error) {
     console.error("Error creating unit:", error);
@@ -66,6 +72,9 @@ export async function createUnit(data: any) {
 
 export async function updateUnit(id: string, data: any) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     const unit = await prisma.unit.update({
       where: { id },
       data: {
@@ -82,6 +91,7 @@ export async function updateUnit(id: string, data: any) {
       }
     });
     revalidatePath(`/projeler/${unit.projectId}`);
+    revalidatePath("/projeler");
     return { success: true, unit };
   } catch (error) {
     console.error("Error updating unit:", error);
@@ -91,6 +101,9 @@ export async function updateUnit(id: string, data: any) {
 
 export async function deleteUnit(id: string, projectId?: string) {
   try {
+    const session = await auth();
+    if (!session) return { success: false, error: "Yetkisiz işlem." };
+
     let resolvedProjectId = projectId;
     if (!resolvedProjectId) {
       const unit = await prisma.unit.findUnique({
@@ -103,6 +116,7 @@ export async function deleteUnit(id: string, projectId?: string) {
 
     await prisma.unit.delete({ where: { id } });
     revalidatePath(`/projeler/${resolvedProjectId}`);
+    revalidatePath("/projeler");
     return { success: true };
   } catch (error) {
     console.error("Error deleting unit:", error);
