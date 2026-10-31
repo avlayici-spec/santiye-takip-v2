@@ -81,6 +81,8 @@ model Project {
 
   createdAt             DateTime       @default(now())
   updatedAt             DateTime       @updatedAt
+
+  @@index([siteId])
 }
 
 model Unit {
@@ -109,6 +111,10 @@ model Unit {
 
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
+
+  @@index([projectId])
+  @@index([status])
+  @@index([customerId])
 }
 
 // ----------------------------------------------------------------------------
@@ -140,6 +146,10 @@ model PaymentPlan {
   transactions      Transaction[]
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
+
+  @@index([unitId])
+  @@index([isPaid, dueDate])
+  @@index([accountId])
 }
 
 model Commission {
@@ -152,6 +162,8 @@ model Commission {
   paymentDate       DateTime?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
+
+  @@index([unitId])
 }
 
 // ----------------------------------------------------------------------------
@@ -175,6 +187,8 @@ model ExpenseSubCategory {
   expenses          Expense[]
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
+
+  @@index([categoryId])
 }
 
 model Expense {
@@ -219,6 +233,13 @@ model Expense {
 
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
+
+  @@index([projectId])
+  @@index([siteId])
+  @@index([expenseType])
+  @@index([date])
+  @@index([accountId])
+  @@index([categoryId])
 }
 
 // ----------------------------------------------------------------------------
@@ -259,6 +280,7 @@ model StaffAccrual {
   updatedAt         DateTime       @updatedAt
   
   @@unique([staffId, period]) // Bir personele aynı dönem için sadece bir tahakkuk olabilir
+  @@index([period])
 }
 
 model StaffPayment {
@@ -278,6 +300,9 @@ model StaffPayment {
   
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
+
+  @@index([staffId])
+  @@index([accrualId])
 }
 
 // ----------------------------------------------------------------------------
@@ -323,6 +348,10 @@ model SubcontractorContract {
 
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
+
+  @@index([projectId])
+  @@index([subcontractorId])
+  @@index([status])
 }
 
 model SubcontractorPayment {
@@ -344,6 +373,9 @@ model SubcontractorPayment {
 
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
+
+  @@index([contractId])
+  @@index([status])
 }
 
 model CompanySettings {
@@ -412,6 +444,8 @@ model Account {
   
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
+
+  @@index([isActive, type])
 }
 
 model Transaction {
@@ -435,4 +469,9 @@ model Transaction {
   
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
+
+  @@index([accountId])
+  @@index([date])
+  @@index([type])
+  @@index([paymentPlanId])
 }

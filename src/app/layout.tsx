@@ -18,8 +18,10 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth();
-  const settingsResult = await getCompanySettings();
+  const [session, settingsResult] = await Promise.all([
+    auth(),
+    getCompanySettings(),
+  ]);
   const companyName = settingsResult.success
     ? settingsResult.settings?.name
     : "İnşaatTakip";

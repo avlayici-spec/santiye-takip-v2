@@ -4,24 +4,22 @@ import { getSales, getCustomers } from "@/app/actions/sale";
 import prisma from "@/lib/prisma";
 import ClientPage from "./ClientPage";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [projects, expenses, sales, customers] = await Promise.all([
-    getProjects(),
-    getExpenses(),
-    getSales(),
-    getCustomers()
-  ]);
+  const [projects, expenses, sales, customers, existingPeriods, staffList] =
+    await Promise.all([
+      getProjects(),
+      getExpenses(),
+      getSales(),
+      getCustomers(),
+      prisma.staffAccrual.findMany({
+        select: { period: true },
+        distinct: ["period"],
+      }),
+      prisma.staff.findMany(),
+    ]);
 
-  // Check if any accruals are missing for the previous months or the current month (if it's the last day or later)
-  const [existingPeriods, staffList] = await Promise.all([
-    prisma.staffAccrual.findMany({
-      select: { period: true },
-      distinct: ['period']
-    }),
-    prisma.staff.findMany()
-  ]);
   const existingPeriodStrings = existingPeriods.map((p: any) => p.period);
 
   let missingAccrualPeriod = null;
@@ -34,7 +32,11 @@ export default async function DashboardPage() {
 
     // For the current month (i === 0), only warn if today is the last day of the month
     if (i === 0) {
-      const lastDayOfCurrentMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+      const lastDayOfCurrentMonth = new Date(
+        today.getFullYear(),
+        today.getMonth() + 1,
+        0
+      ).getDate();
       if (today.getDate() < lastDayOfCurrentMonth) {
         continue;
       }
@@ -48,7 +50,10 @@ export default async function DashboardPage() {
     const activeStaffCount = staffList.filter((staff: any) => {
       const staffStart = new Date(staff.startDate);
       const staffEnd = staff.endDate ? new Date(staff.endDate) : null;
-      return staffStart <= periodEnd && (staffEnd === null || staffEnd >= periodStart);
+      return (
+        staffStart <= periodEnd &&
+        (staffEnd === null || staffEnd >= periodStart)
+      );
     }).length;
 
     // If there were no active employees in that month, no accrual is needed
@@ -69,7 +74,7 @@ export default async function DashboardPage() {
   const serializedCustomers = JSON.parse(JSON.stringify(customers));
 
   return (
-    <ClientPage 
+    <ClientPage
       projects={serializedProjects}
       expenses={serializedExpenses}
       sales={serializedSales}

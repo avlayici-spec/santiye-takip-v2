@@ -4,9 +4,10 @@ import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 
-export async function getExpenses() {
+export async function getExpenses(expenseType?: "SANTIYE" | "OFIS") {
   try {
     const expenses = await prisma.expense.findMany({
+      where: expenseType ? { expenseType } : undefined,
       orderBy: [
         { date: "desc" },
         { createdAt: "desc" }

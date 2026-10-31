@@ -4,6 +4,8 @@ import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 
+let legacyAccountSyncCompleted = false;
+
 // 1. Kasaları ve Banka Hesaplarını Getir (Yoksa varsayılanları oluştur)
 export async function getAccounts() {
   try {
@@ -35,105 +37,103 @@ export async function getAccounts() {
       });
     }
 
-    // --- 0. ŞANTİYE ORTAK ÜNVAN SENKRONİZASYONU ---
-    const jvSite = await prisma.site.findFirst({
-      where: { isJointVenture: true, partnerName: { not: null } }
-    });
-    if (jvSite && jvSite.partnerName && jvSite.partnerName.trim() !== "" && jvSite.partnerName !== "Ortak Firma") {
-      const genericOrtakAcc = await prisma.account.findFirst({
-        where: { type: "ORTAK", name: "Ortak Firma" }
+    // Eski kayıtların tek seferlik senkronizasyonu (her sayfa açılışında tekrar çalışmaması için bellekte işaretlenir)
+    if (!legacyAccountSyncCompleted) {
+      legacyAccountSyncCompleted = true;
+
+      // --- 0. ŞANTİYE ORTAK ÜNVAN SENKRONİZASYONU ---
+      const jvSite = await prisma.site.findFirst({
+        where: { isJointVenture: true, partnerName: { not: null } }
       });
-      if (genericOrtakAcc) {
-        await prisma.account.update({
-          where: { id: genericOrtakAcc.id },
-          data: { name: jvSite.partnerName }
-        });
+      if (jvSite && jvSite.partnerName && jvSite.partnerName.trim() !== "" && jvSite.partnerName !== "Ortak Firma") {
+        const genericOrtakAcc = accounts.find(a => a.type === "ORTAK" && a.name === "Ortak Firma");
+        if (genericOrtakAcc) {
+          await prisma.account.update({
+            where: { id: genericOrtakAcc.id },
+            data: { name: jvSite.partnerName }
+          });
+          genericOrtakAcc.name = jvSite.partnerName;
+        }
+      }
+
+      // --- OTOMATİK EKSİK BAĞLANTI TAMAMLAMA VE CARİ SENKRONİZASYONU ---
+      const unlinkedExpenses = await prisma.expense.findMany({
+        where: {
+          accountId: null,
+          OR: [
+            { subcontractorPayment: { is: null } },
+            { subcontractorPayment: { status: "ODENDI" } }
+          ]
+        }
+      });
+
+      if (unlinkedExpenses.length > 0) {
+        const bizAccount = accounts.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes("firmamız") || a.name.includes("1."))) || accounts.find(a => a.type === "ORTAK" && !a.name.toLowerCase().includes("ortak"));
+        const ortakAccount = accounts.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes("ortak") || a.name.includes("2."))) || accounts.find(a => a.type === "ORTAK");
+        const merkezAccount = accounts.find(a => a.type === "KASA" && (a.name.toLowerCase().includes("merkez") || a.name.toLowerCase().includes("havuz"))) || accounts.find(a => a.type === "KASA");
+
+        for (const exp of unlinkedExpenses) {
+          let targetAccId: string | null = null;
+          let isPartner = false;
+          if (exp.paidBy === "ORTAK" && ortakAccount) {
+            targetAccId = ortakAccount.id;
+            isPartner = true;
+          } else if (exp.paidBy === "BIZ" && bizAccount) {
+            targetAccId = bizAccount.id;
+            isPartner = true;
+          } else if (exp.paidBy === "ORTAK_KASA" && merkezAccount) {
+            targetAccId = merkezAccount.id;
+            isPartner = false;
+          }
+
+          if (targetAccId) {
+            await prisma.expense.update({
+              where: { id: exp.id },
+              data: { accountId: targetAccId }
+            });
+            await prisma.account.update({
+              where: { id: targetAccId },
+              data: {
+                currentBalance: {
+                  [isPartner ? "increment" : "decrement"]: exp.amount
+                }
+              }
+            });
+            const existingTx = await prisma.transaction.findFirst({ where: { expenseId: exp.id } });
+            if (!existingTx) {
+              await prisma.transaction.create({
+                data: {
+                  accountId: targetAccId,
+                  type: "GIDER",
+                  amount: exp.amount,
+                  category: exp.expenseType === "OFIS" ? "OFIS_GIDERI" : "SANTIYE_GIDERI",
+                  description: exp.description || (exp.expenseType === "OFIS" ? "Ofis Gideri" : "Şantiye Gideri"),
+                  date: exp.date ? new Date(exp.date) : new Date(),
+                  expenseId: exp.id
+                }
+              });
+            }
+          }
+        }
+
         accounts = await prisma.account.findMany({
           where: { isActive: true },
           orderBy: [{ type: "asc" }, { name: "asc" }]
         });
       }
-    }
 
-    // --- OTOMATİK EKSİK BAĞLANTI TAMAMLAMA VE CARİ SENKRONİZASYONU ---
-    // 1. accountId'si null olan (ve onay bekleyen taşeron hakedişi OLMAYAN) giderleri ilgili hesaplarla eşleştir
-    const unlinkedExpenses = await prisma.expense.findMany({
-      where: {
-        accountId: null,
-        OR: [
-          { subcontractorPayment: { is: null } },
-          { subcontractorPayment: { status: "ODENDI" } }
-        ]
-      }
-    });
-
-    if (unlinkedExpenses.length > 0) {
-      const bizAccount = accounts.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes("firmamız") || a.name.includes("1."))) || accounts.find(a => a.type === "ORTAK" && !a.name.toLowerCase().includes("ortak"));
-      const ortakAccount = accounts.find(a => a.type === "ORTAK" && (a.name.toLowerCase().includes("ortak") || a.name.includes("2."))) || accounts.find(a => a.type === "ORTAK");
-      const merkezAccount = accounts.find(a => a.type === "KASA" && (a.name.toLowerCase().includes("merkez") || a.name.toLowerCase().includes("havuz"))) || accounts.find(a => a.type === "KASA");
-
-      for (const exp of unlinkedExpenses) {
-        let targetAccId: string | null = null;
-        let isPartner = false;
-        if (exp.paidBy === "ORTAK" && ortakAccount) {
-          targetAccId = ortakAccount.id;
-          isPartner = true;
-        } else if (exp.paidBy === "BIZ" && bizAccount) {
-          targetAccId = bizAccount.id;
-          isPartner = true;
-        } else if (exp.paidBy === "ORTAK_KASA" && merkezAccount) {
-          targetAccId = merkezAccount.id;
-          isPartner = false;
-        }
-
-        if (targetAccId) {
-          await prisma.expense.update({
-            where: { id: exp.id },
-            data: { accountId: targetAccId }
-          });
-          await prisma.account.update({
-            where: { id: targetAccId },
-            data: {
-              currentBalance: {
-                [isPartner ? "increment" : "decrement"]: exp.amount
-              }
-            }
-          });
-          const existingTx = await prisma.transaction.findFirst({ where: { expenseId: exp.id } });
-          if (!existingTx) {
-            await prisma.transaction.create({
-              data: {
-                accountId: targetAccId,
-                type: "GIDER",
-                amount: exp.amount,
-                category: exp.expenseType === "OFIS" ? "OFIS_GIDERI" : "SANTIYE_GIDERI",
-                description: exp.description || (exp.expenseType === "OFIS" ? "Ofis Gideri" : "Şantiye Gideri"),
-                date: exp.date ? new Date(exp.date) : new Date(),
-                expenseId: exp.id
-              }
-            });
+      await prisma.expense.updateMany({
+        where: {
+          paidBy: { in: ["BIZ", "ORTAK"] },
+          account: {
+            type: { in: ["KASA", "BANKA", "POS"] }
           }
+        },
+        data: {
+          paidBy: "ORTAK_KASA"
         }
-      }
-
-      accounts = await prisma.account.findMany({
-        where: { isActive: true },
-        orderBy: [{ type: "asc" }, { name: "asc" }]
       });
     }
-
-    // 2. Kasa veya Banka hesabına bağlı olduğu halde paidBy alanı "BIZ" kalmış giderlerin paidBy etiketini "ORTAK_KASA" olarak senkronize et (hesabını değiştirmeden)
-    await prisma.expense.updateMany({
-      where: {
-        paidBy: { in: ["BIZ", "ORTAK"] },
-        account: {
-          type: { in: ["KASA", "BANKA", "POS"] }
-        }
-      },
-      data: {
-        paidBy: "ORTAK_KASA"
-      }
-    });
 
     // Özet bilgileri hesapla
     const totalCashTL = accounts

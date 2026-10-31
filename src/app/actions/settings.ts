@@ -4,8 +4,17 @@ import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 
+let cachedSettings: any = null;
+let cachedSettingsAt = 0;
+const SETTINGS_CACHE_TTL_MS = 60 * 1000; // 60 saniye bellek önbelleği
+
 export async function getCompanySettings() {
   try {
+    const now = Date.now();
+    if (cachedSettings && now - cachedSettingsAt < SETTINGS_CACHE_TTL_MS) {
+      return { success: true, settings: cachedSettings };
+    }
+
     let settings = await prisma.companySettings.findUnique({
       where: { id: "singleton" }
     });
@@ -25,6 +34,8 @@ export async function getCompanySettings() {
       });
     }
     
+    cachedSettings = settings;
+    cachedSettingsAt = now;
     return { success: true, settings };
   } catch (error: any) {
     console.error("Error in getCompanySettings:", error);
@@ -54,6 +65,8 @@ export async function updateCompanySettings(data: {
       }
     });
     
+    cachedSettings = settings;
+    cachedSettingsAt = Date.now();
     revalidatePath("/");
     revalidatePath("/ayarlar");
     return { success: true, settings };
