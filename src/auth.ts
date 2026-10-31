@@ -2,7 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import prisma from "@/lib/prisma";
 import { authConfig } from "./auth.config";
-import { verifyPassword } from "@/lib/auth-utils";
+import { verifyPassword, hashPassword } from "@/lib/auth-utils";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -15,17 +15,41 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials) {
         if (!credentials?.username || !credentials?.password) return null;
 
-        const user = await prisma.user.findUnique({
-          where: { username: credentials.username as string },
+        const username = (credentials.username as string).trim();
+        const password = credentials.password as string;
+
+        let user = await prisma.user.findUnique({
+          where: { username },
         });
 
-        if (!user || !user.isActive) return null;
-        if (!verifyPassword(credentials.password as string, user.password)) return null;
+        // Eğer veritabanı tamamen boşsa (yeni kurulum), ilk giriş yapan hesabı otomatik Admin olarak oluştur
+        if (!user) {
+          const totalUsers = await prisma.user.count();
+          if (totalUsers === 0) {
+            user = await prisma.user.create({
+              data: {
+                name: "Sistem Yöneticisi",
+                username,
+                password: hashPassword(password),
+                jobTitle: "Yönetici",
+                isAdmin: true,
+                isActive: true,
+                permissions: "{}",
+                lastLogin: new Date(),
+              },
+            });
+          } else {
+            return null;
+          }
+        } else {
+          if (!user.isActive) return null;
+          if (!verifyPassword(password, user.password)) return null;
 
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { lastLogin: new Date() },
-        });
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { lastLogin: new Date() },
+          });
+        }
 
         return {
           id: user.id,

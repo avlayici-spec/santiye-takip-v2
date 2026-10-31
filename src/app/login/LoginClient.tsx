@@ -5,8 +5,14 @@ import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Building2, Eye, EyeOff, LogIn, Lock, User } from "lucide-react";
 
-export function LoginClient() {
+export function LoginClient({ companyName }: { companyName?: string | null }) {
   const router = useRouter();
+  const isCustomCompany = companyName && companyName !== "İnşaatTakip";
+  const displayTitle = isCustomCompany ? companyName : "HIZIR";
+  const displaySubtitle = isCustomCompany
+    ? "KURUMSAL PROJE VE ŞANTİYE YÖNETİMİ"
+    : "İNŞAAT MÜHENDİSLİK MİMARLIK LTD. ŞTİ.";
+
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -43,8 +49,8 @@ export function LoginClient() {
           <div className="brand-logo-wrap">
             <Building2 className="brand-icon" size={42} />
           </div>
-          <h1 className="brand-title">HIZIR</h1>
-          <p className="brand-subtitle">İNŞAAT MÜHENDİSLİK MİMARLIK LTD. ŞTİ.</p>
+          <h1 className="brand-title">{displayTitle}</h1>
+          <p className="brand-subtitle">{displaySubtitle}</p>
           <div className="brand-divider" />
           <p className="brand-description">
             Kurumsal Proje Yönetim ve Şantiye Takip Sistemi
@@ -118,7 +124,13 @@ export function LoginClient() {
           </form>
 
           <div className="form-footer">
-            <p>© 2026 HIZIR İnşaat Mühendislik Mimarlık Ltd. Şti. Tüm hakları saklıdır.</p>
+            <p>
+              © {new Date().getFullYear()}{" "}
+              {isCustomCompany
+                ? companyName
+                : "HIZIR İnşaat Mühendislik Mimarlık Ltd. Şti."}{" "}
+              Tüm hakları saklıdır.
+            </p>
           </div>
         </div>
       </div>
