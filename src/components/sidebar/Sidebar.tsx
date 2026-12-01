@@ -22,12 +22,13 @@ import {
   Folder,
   PieChart,
   Wallet,
+  Truck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MODULES } from "@/lib/permissions";
 
 const iconMap: Record<string, React.ComponentType<any>> = {
-  Building2, HardHat, Wrench, Users, TrendingUp, FileText, Briefcase, Settings, Folder, PieChart, Wallet,
+  Building2, HardHat, Wrench, Users, TrendingUp, FileText, Briefcase, Settings, Folder, PieChart, Wallet, Truck,
 };
 
 type SessionUser = {

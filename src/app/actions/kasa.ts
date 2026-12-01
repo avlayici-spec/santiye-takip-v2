@@ -60,6 +60,8 @@ export async function getAccounts() {
       const unlinkedExpenses = await prisma.expense.findMany({
         where: {
           accountId: null,
+          supplierId: null,
+          paidBy: { not: "CARI" },
           OR: [
             { subcontractorPayment: { is: null } },
             { subcontractorPayment: { status: "ODENDI" } }
@@ -319,6 +321,11 @@ export async function getTransactions(filters?: {
               }
             }
           }
+        },
+        supplierPayment: {
+          include: {
+            supplier: true
+          }
         }
       },
       orderBy: { date: "desc" },
@@ -520,8 +527,8 @@ export async function deleteTransaction(id: string) {
         throw new Error("İşlem bulunamadı.");
       }
 
-      if (targetTx.expenseId || targetTx.paymentPlanId) {
-        throw new Error("Gider veya satış taksidine bağlı hareketler ilgili modülden silinmelidir.");
+      if (targetTx.expenseId || targetTx.paymentPlanId || targetTx.supplierPaymentId) {
+        throw new Error("Gider, satış taksidi veya cari/çek ödemesine bağlı hareketler ilgili modülden silinmelidir.");
       }
 
       const revertSingleTx = async (t: any) => {

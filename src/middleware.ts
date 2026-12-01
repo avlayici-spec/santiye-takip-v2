@@ -10,6 +10,7 @@ const ROUTE_PERMISSION_MAP: Record<string, string> = {
   "/santiyeler": "santiyeler_goruntule",
   "/projeler": "projeler_goruntule",
   "/giderler": "giderler_goruntule",
+  "/cariler": "cariler_goruntule",
   "/taseron": "taseron_goruntule",
   "/satislar": "satislar_goruntule",
   "/finans": "finans_goruntule",

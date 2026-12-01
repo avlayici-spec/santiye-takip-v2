@@ -24,6 +24,7 @@ export async function getCashFlowData(monthsToForecast = 6) {
         income: 0,
         staffExpense: 0,
         subcontractorExpense: 0,
+        checkExpense: 0,
         netCashFlow: 0,
         cumulativeCash: 0,
       });
@@ -38,6 +39,7 @@ export async function getCashFlowData(monthsToForecast = 6) {
       allPaidAggregate,
       allExpenses,
       activeContracts,
+      pendingChecks,
     ] = await Promise.all([
       prisma.staff.findMany({
         where: { endDate: null },
@@ -60,6 +62,12 @@ export async function getCashFlowData(monthsToForecast = 6) {
         where: { status: "AKTIF" },
         include: { payments: true },
       }),
+      prisma.supplierPayment.findMany({
+        where: {
+          paymentMethod: { in: ["CEK", "SENET"] },
+          status: "BEKLEMEDE",
+        },
+      }),
     ]);
 
     const monthlyStaffCost = activeStaff.reduce(
@@ -69,10 +77,11 @@ export async function getCashFlowData(monthsToForecast = 6) {
 
     const totalCollected = allPaidAggregate._sum.paidAmount || 0;
     const totalSpent = allExpenses._sum.amount || 0;
+    const pendingChecksTotal = pendingChecks.reduce((sum, c) => sum + c.amount, 0);
 
     let currentCashBalance = totalCollected - totalSpent;
 
-    // 3. Group Incomes into Forecast Months
+    // 3. Group Incomes & Pending Checks into Forecast Months
     forecastMonths.forEach((fm) => {
       fm.staffExpense = monthlyStaffCost;
 
@@ -85,7 +94,15 @@ export async function getCashFlowData(monthsToForecast = 6) {
         0
       );
 
-      fm.netCashFlow = fm.income - fm.staffExpense - fm.subcontractorExpense;
+      const monthChecks = pendingChecks.filter((c) => {
+        if (!c.dueDate) return false;
+        const cDate = new Date(c.dueDate);
+        return cDate.getFullYear() === fm.year && cDate.getMonth() === fm.month;
+      });
+      fm.checkExpense = monthChecks.reduce((sum, c) => sum + c.amount, 0);
+
+      fm.netCashFlow =
+        fm.income - fm.staffExpense - fm.subcontractorExpense - fm.checkExpense;
       currentCashBalance += fm.netCashFlow;
       fm.cumulativeCash = currentCashBalance;
     });
@@ -106,6 +123,7 @@ export async function getCashFlowData(monthsToForecast = 6) {
         forecast: forecastMonths,
         unallocatedDebt: totalSubcontractorDebt,
         monthlyStaffCost,
+        pendingChecksTotal,
         currentCashBalance: totalCollected - totalSpent,
       },
     };

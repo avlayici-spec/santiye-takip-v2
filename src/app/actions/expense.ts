@@ -17,7 +17,8 @@ export async function getExpenses(expenseType?: "SANTIYE" | "OFIS") {
         site: true,
         category: true,
         subCategory: true,
-        account: true
+        account: true,
+        supplierRef: true,
       }
     });
 
@@ -25,7 +26,8 @@ export async function getExpenses(expenseType?: "SANTIYE" | "OFIS") {
       ...e,
       projectName: e.project?.name || e.site?.name || "Bilinmeyen Şantiye",
       categoryName: e.category?.name || e.categoryName,
-      subCategoryName: e.subCategory?.name || e.subCategoryName
+      subCategoryName: e.subCategory?.name || e.subCategoryName,
+      supplier: e.supplierRef?.name || e.supplier,
     }));
   } catch (error) {
     console.error("Error fetching expenses:", error);
@@ -39,41 +41,59 @@ export async function createExpense(data: any) {
     if (!session) return { success: false, error: "Yetkisiz işlem" };
 
     const result = await prisma.$transaction(async (tx) => {
-      let targetAccountId = data.accountId || null;
-      let resolvedPaidBy = data.paidBy || "BIZ";
+      const isCari = data.paidBy === "CARI" || (data.paymentMode === "CARI");
+      let targetAccountId = isCari ? null : (data.accountId || null);
+      let resolvedPaidBy = isCari ? "CARI" : (data.paidBy || "BIZ");
+      let resolvedSupplierId = isCari && data.supplierId ? data.supplierId : null;
+      let resolvedSupplierName = data.supplier || null;
 
-      if (targetAccountId) {
-        const chosenAcc = await tx.account.findUnique({ where: { id: targetAccountId } });
-        if (chosenAcc) {
-          if (chosenAcc.type === "ORTAK") {
-            const isPartnerFirm = chosenAcc.name.toLowerCase().includes("ortak") || chosenAcc.name.includes("2.");
-            resolvedPaidBy = isPartnerFirm ? "ORTAK" : "BIZ";
-          } else {
-            resolvedPaidBy = "ORTAK_KASA";
-          }
+      if (resolvedSupplierId) {
+        const sup = await tx.supplier.findUnique({ where: { id: resolvedSupplierId } });
+        if (sup) {
+          resolvedSupplierName = sup.name;
         }
-      } else if (data.paidBy) {
-        if (data.paidBy === "ORTAK") {
-          const ortakAcc = await tx.account.findFirst({
-            where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Ortak" } }, { name: { contains: "2." } }] }
-          }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK" } });
-          if (ortakAcc) targetAccountId = ortakAcc.id;
-        } else if (data.paidBy === "BIZ") {
-          const bizAcc = await tx.account.findFirst({
-            where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Firmamız" } }, { name: { contains: "1." } }] }
-          }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK", NOT: { name: { contains: "Ortak" } } } });
-          if (bizAcc) targetAccountId = bizAcc.id;
-        } else if (data.paidBy === "ORTAK_KASA") {
-          const merkezAcc = await tx.account.findFirst({
-            where: { isActive: true, type: "KASA", OR: [{ name: { contains: "Merkez" } }, { name: { contains: "Havuz" } }] }
-          }) || await tx.account.findFirst({ where: { isActive: true, type: "KASA" } });
-          if (merkezAcc) targetAccountId = merkezAcc.id;
+      }
+
+      if (!isCari) {
+        if (targetAccountId) {
+          const chosenAcc = await tx.account.findUnique({ where: { id: targetAccountId } });
+          if (chosenAcc) {
+            if (chosenAcc.type === "ORTAK") {
+              const isPartnerFirm = chosenAcc.name.toLowerCase().includes("ortak") || chosenAcc.name.includes("2.");
+              resolvedPaidBy = isPartnerFirm ? "ORTAK" : "BIZ";
+            } else {
+              resolvedPaidBy = "ORTAK_KASA";
+            }
+          }
+        } else if (data.paidBy) {
+          if (data.paidBy === "ORTAK") {
+            const ortakAcc = await tx.account.findFirst({
+              where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Ortak" } }, { name: { contains: "2." } }] }
+            }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK" } });
+            if (ortakAcc) targetAccountId = ortakAcc.id;
+          } else if (data.paidBy === "BIZ") {
+            const bizAcc = await tx.account.findFirst({
+              where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Firmamız" } }, { name: { contains: "1." } }] }
+            }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK", NOT: { name: { contains: "Ortak" } } } });
+            if (bizAcc) targetAccountId = bizAcc.id;
+          } else if (data.paidBy === "ORTAK_KASA") {
+            const merkezAcc = await tx.account.findFirst({
+              where: { isActive: true, type: "KASA", OR: [{ name: { contains: "Merkez" } }, { name: { contains: "Havuz" } }] }
+            }) || await tx.account.findFirst({ where: { isActive: true, type: "KASA" } });
+            if (merkezAcc) targetAccountId = merkezAcc.id;
+          }
         }
       }
 
       const expType = (data.projectId || data.siteId) ? "SANTIYE" : "OFIS";
       const amt = data.amount ? parseFloat(data.amount) : 0;
       const expDate = data.date ? new Date(data.date) : new Date();
+      const qty = data.quantity !== undefined && data.quantity !== "" && data.quantity !== null
+        ? parseFloat(data.quantity)
+        : null;
+      const uPrice = data.unitPrice !== undefined && data.unitPrice !== "" && data.unitPrice !== null
+        ? parseFloat(data.unitPrice)
+        : null;
 
       const expense = await tx.expense.create({
         data: {
@@ -85,7 +105,11 @@ export async function createExpense(data: any) {
           date: expDate,
           description: data.description,
           documentNo: data.documentNo || null,
-          supplier: data.supplier || null,
+          supplier: resolvedSupplierName,
+          supplierId: resolvedSupplierId,
+          quantity: qty && !isNaN(qty) ? qty : null,
+          unit: data.unit?.trim() || null,
+          unitPrice: uPrice && !isNaN(uPrice) ? uPrice : null,
           paidBy: resolvedPaidBy,
           accountId: targetAccountId,
           expenseType: expType
@@ -95,11 +119,12 @@ export async function createExpense(data: any) {
           site: true,
           category: true,
           subCategory: true,
-          account: true
+          account: true,
+          supplierRef: true,
         }
       });
 
-      if (targetAccountId) {
+      if (!isCari && targetAccountId) {
         const acc = await tx.account.findUnique({ where: { id: targetAccountId } });
         if (acc) {
           const isPartner = acc.type === "ORTAK";
@@ -132,7 +157,7 @@ export async function createExpense(data: any) {
         const staff = await tx.staff.findUnique({
           where: { id: data.staffId }
         });
-        
+
         if (staff) {
           let accrual = await tx.staffAccrual.findUnique({
             where: {
@@ -142,7 +167,7 @@ export async function createExpense(data: any) {
               }
             }
           });
-          
+
           if (!accrual) {
             accrual = await tx.staffAccrual.create({
               data: {
@@ -153,7 +178,7 @@ export async function createExpense(data: any) {
               }
             });
           }
-          
+
           await tx.staffPayment.create({
             data: {
               staffId: data.staffId,
@@ -172,12 +197,22 @@ export async function createExpense(data: any) {
     });
 
     revalidatePath("/giderler");
+    revalidatePath("/cariler");
     revalidatePath("/projeler");
     revalidatePath("/analiz");
     revalidatePath("/ofis");
     revalidatePath("/finans");
     revalidatePath("/");
-    return { success: true, expense: result };
+    return {
+      success: true,
+      expense: {
+        ...result,
+        projectName: result.project?.name || result.site?.name || "Bilinmeyen Şantiye",
+        categoryName: result.category?.name || result.categoryName,
+        subCategoryName: result.subCategory?.name || result.subCategoryName,
+        supplier: result.supplierRef?.name || result.supplier,
+      },
+    };
   } catch (error) {
     console.error("Error creating expense:", error);
     return { success: false, error: "Gider eklenirken hata oluştu" };
@@ -212,42 +247,60 @@ export async function updateExpense(id: string, data: any) {
         });
       }
 
-      // 3. Yeni hesap ve paidBy bilgisini belirle
-      let targetAccountId = data.accountId || null;
-      let resolvedPaidBy = data.paidBy || "BIZ";
+      // 3. Yeni ödeme modu (Cari vs Peşin) ve hesap bilgisini belirle
+      const isCari = data.paidBy === "CARI" || (data.paymentMode === "CARI");
+      let targetAccountId = isCari ? null : (data.accountId || null);
+      let resolvedPaidBy = isCari ? "CARI" : (data.paidBy || "BIZ");
+      let resolvedSupplierId = isCari && data.supplierId ? data.supplierId : null;
+      let resolvedSupplierName = data.supplier || null;
 
-      if (targetAccountId) {
-        const chosenAcc = await tx.account.findUnique({ where: { id: targetAccountId } });
-        if (chosenAcc) {
-          if (chosenAcc.type === "ORTAK") {
-            const isPartnerFirm = chosenAcc.name.toLowerCase().includes("ortak") || chosenAcc.name.includes("2.");
-            resolvedPaidBy = isPartnerFirm ? "ORTAK" : "BIZ";
-          } else {
-            resolvedPaidBy = "ORTAK_KASA";
-          }
+      if (resolvedSupplierId) {
+        const sup = await tx.supplier.findUnique({ where: { id: resolvedSupplierId } });
+        if (sup) {
+          resolvedSupplierName = sup.name;
         }
-      } else if (data.paidBy) {
-        if (data.paidBy === "ORTAK") {
-          const ortakAcc = await tx.account.findFirst({
-            where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Ortak" } }, { name: { contains: "2." } }] }
-          }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK" } });
-          if (ortakAcc) targetAccountId = ortakAcc.id;
-        } else if (data.paidBy === "BIZ") {
-          const bizAcc = await tx.account.findFirst({
-            where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Firmamız" } }, { name: { contains: "1." } }] }
-          }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK", NOT: { name: { contains: "Ortak" } } } });
-          if (bizAcc) targetAccountId = bizAcc.id;
-        } else if (data.paidBy === "ORTAK_KASA") {
-          const merkezAcc = await tx.account.findFirst({
-            where: { isActive: true, type: "KASA", OR: [{ name: { contains: "Merkez" } }, { name: { contains: "Havuz" } }] }
-          }) || await tx.account.findFirst({ where: { isActive: true, type: "KASA" } });
-          if (merkezAcc) targetAccountId = merkezAcc.id;
+      }
+
+      if (!isCari) {
+        if (targetAccountId) {
+          const chosenAcc = await tx.account.findUnique({ where: { id: targetAccountId } });
+          if (chosenAcc) {
+            if (chosenAcc.type === "ORTAK") {
+              const isPartnerFirm = chosenAcc.name.toLowerCase().includes("ortak") || chosenAcc.name.includes("2.");
+              resolvedPaidBy = isPartnerFirm ? "ORTAK" : "BIZ";
+            } else {
+              resolvedPaidBy = "ORTAK_KASA";
+            }
+          }
+        } else if (data.paidBy) {
+          if (data.paidBy === "ORTAK") {
+            const ortakAcc = await tx.account.findFirst({
+              where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Ortak" } }, { name: { contains: "2." } }] }
+            }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK" } });
+            if (ortakAcc) targetAccountId = ortakAcc.id;
+          } else if (data.paidBy === "BIZ") {
+            const bizAcc = await tx.account.findFirst({
+              where: { isActive: true, type: "ORTAK", OR: [{ name: { contains: "Firmamız" } }, { name: { contains: "1." } }] }
+            }) || await tx.account.findFirst({ where: { isActive: true, type: "ORTAK", NOT: { name: { contains: "Ortak" } } } });
+            if (bizAcc) targetAccountId = bizAcc.id;
+          } else if (data.paidBy === "ORTAK_KASA") {
+            const merkezAcc = await tx.account.findFirst({
+              where: { isActive: true, type: "KASA", OR: [{ name: { contains: "Merkez" } }, { name: { contains: "Havuz" } }] }
+            }) || await tx.account.findFirst({ where: { isActive: true, type: "KASA" } });
+            if (merkezAcc) targetAccountId = merkezAcc.id;
+          }
         }
       }
 
       const expType = (data.projectId || data.siteId) ? "SANTIYE" : "OFIS";
       const amt = data.amount ? parseFloat(data.amount) : 0;
       const expDate = data.date ? new Date(data.date) : new Date();
+      const qty = data.quantity !== undefined && data.quantity !== "" && data.quantity !== null
+        ? parseFloat(data.quantity)
+        : null;
+      const uPrice = data.unitPrice !== undefined && data.unitPrice !== "" && data.unitPrice !== null
+        ? parseFloat(data.unitPrice)
+        : null;
 
       // 4. Gideri güncelle
       const expense = await tx.expense.update({
@@ -261,7 +314,11 @@ export async function updateExpense(id: string, data: any) {
           date: expDate,
           description: data.description,
           documentNo: data.documentNo || null,
-          supplier: data.supplier || null,
+          supplier: resolvedSupplierName,
+          supplierId: resolvedSupplierId,
+          quantity: qty && !isNaN(qty) ? qty : null,
+          unit: data.unit?.trim() || null,
+          unitPrice: uPrice && !isNaN(uPrice) ? uPrice : null,
           paidBy: resolvedPaidBy,
           accountId: targetAccountId,
           expenseType: expType
@@ -271,11 +328,12 @@ export async function updateExpense(id: string, data: any) {
           site: true,
           category: true,
           subCategory: true,
-          account: true
+          account: true,
+          supplierRef: true,
         }
       });
 
-      if (targetAccountId) {
+      if (!isCari && targetAccountId) {
         const acc = await tx.account.findUnique({ where: { id: targetAccountId } });
         if (acc) {
           const isPartner = acc.type === "ORTAK";
@@ -321,17 +379,22 @@ export async function updateExpense(id: string, data: any) {
     });
 
     revalidatePath("/giderler");
+    revalidatePath("/cariler");
     revalidatePath("/projeler");
     revalidatePath("/analiz");
     revalidatePath("/ofis");
     revalidatePath("/finans");
     revalidatePath("/");
-    return { success: true, expense: {
-      ...result,
-      projectName: result.project?.name || result.site?.name || "Bilinmeyen Şantiye",
-      categoryName: result.category?.name || result.categoryName,
-      subCategoryName: result.subCategory?.name || result.subCategoryName,
-    }};
+    return {
+      success: true,
+      expense: {
+        ...result,
+        projectName: result.project?.name || result.site?.name || "Bilinmeyen Şantiye",
+        categoryName: result.category?.name || result.categoryName,
+        subCategoryName: result.subCategory?.name || result.subCategoryName,
+        supplier: result.supplierRef?.name || result.supplier,
+      },
+    };
   } catch (error) {
     console.error("Error updating expense:", error);
     return { success: false, error: "Gider güncellenirken hata oluştu" };
@@ -367,6 +430,7 @@ export async function deleteExpense(id: string) {
     });
 
     revalidatePath("/giderler");
+    revalidatePath("/cariler");
     revalidatePath("/projeler");
     revalidatePath("/analiz");
     revalidatePath("/ofis");

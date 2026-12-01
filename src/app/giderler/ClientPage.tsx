@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { 
   HardHat, 
   Plus, 
@@ -12,7 +13,9 @@ import {
   Edit3,
   Calendar,
   Filter,
-  Layers
+  Layers,
+  Truck,
+  Package
 } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { ExpenseForm } from "@/components/expenses/ExpenseForm";
@@ -24,14 +27,17 @@ export default function ClientPage({
   projects,
   categories,
   sites = [],
-  accounts = []
+  accounts = [],
+  suppliers = []
 }: { 
   initialExpenses: any[],
   projects: any[],
   categories: any[],
   sites?: any[],
-  accounts?: any[]
+  accounts?: any[],
+  suppliers?: any[]
 }) {
+  const router = useRouter();
   const [expenses, setExpenses] = useState<any[]>(initialExpenses);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<any>(null);
@@ -48,12 +54,14 @@ export default function ClientPage({
   // Filtreleme Durumları
   const [selectedSiteId, setSelectedSiteId] = useState<string>("ALL");
   const [selectedProjectId, setSelectedProjectId] = useState<string>("ALL");
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string>("ALL");
 
   const handleSave = async (data: any) => {
     if (editingExpense) {
       const result = await updateExpense(editingExpense.id, data);
       if (result.success) {
         setExpenses(expenses.map(e => e.id === editingExpense.id ? result.expense : e));
+        router.refresh();
       }
     } else {
       const result = await createExpense(data);
@@ -71,6 +79,7 @@ export default function ClientPage({
           site: site || null,
         };
         setExpenses([newExpense, ...expenses]);
+        router.refresh();
       }
     }
     setIsFormOpen(false);
@@ -82,6 +91,7 @@ export default function ClientPage({
     const result = await deleteExpense(expense.id);
     if (result.success) {
       setExpenses(expenses.filter(e => e.id !== expense.id));
+      router.refresh();
     }
   };
 
@@ -96,13 +106,27 @@ export default function ClientPage({
       (e.project && e.project.siteId === selectedSiteId);
       
     const matchesProject = selectedProjectId === "ALL" || e.projectId === selectedProjectId;
+    const matchesSupplier =
+      selectedSupplierId === "ALL" ||
+      (selectedSupplierId === "ONLY_CARI" && e.paidBy === "CARI") ||
+      (selectedSupplierId === "ONLY_PESIN" && e.paidBy !== "CARI") ||
+      e.supplierId === selectedSupplierId;
     
-    return matchesSite && matchesProject;
+    return matchesSite && matchesProject && matchesSupplier;
   }).sort((a, b) => {
     const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
     if (dateDiff !== 0) return dateDiff;
     return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
   });
+
+  // Filtrelenen kayıtların birim bazlı miktar toplamları (Örn: 240 m³, 18 Ton)
+  const filteredUnitTotals: Record<string, number> = {};
+  filteredExpenses.forEach((e) => {
+    if (e.quantity && e.quantity > 0 && e.unit) {
+      filteredUnitTotals[e.unit] = (filteredUnitTotals[e.unit] || 0) + Number(e.quantity);
+    }
+  });
+  const unitSummaryEntries = Object.entries(filteredUnitTotals);
 
   const totalAmount = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
   
@@ -133,6 +157,7 @@ export default function ClientPage({
   const merkezKasaBalance = merkezAccount?.currentBalance || 0;
 
   const bizPaidAmount = filteredExpenses.filter(e => {
+    if (e.paidBy === "CARI") return false;
     const isOrtak = e.paidBy === "ORTAK" || e.account?.name?.toLowerCase().includes("ortak firma") || e.account?.name?.includes("2.");
     const isMerkez = e.paidBy === "ORTAK_KASA" || e.account?.name?.toLowerCase().includes("merkez") || e.account?.type === "KASA" || e.account?.name?.toLowerCase().includes("havuz");
     return !isOrtak && !isMerkez;
@@ -211,6 +236,25 @@ export default function ClientPage({
                 .map(p => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
+            </select>
+          </div>
+
+          {/* Cari / Ödeme Türü Filtresi */}
+          <div className="relative flex-1 max-w-xs">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
+              <Truck size={16} />
+            </span>
+            <select
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/5 focus:border-slate-900 transition-all bg-white font-bold text-slate-700 text-sm cursor-pointer"
+              value={selectedSupplierId}
+              onChange={(e) => setSelectedSupplierId(e.target.value)}
+            >
+              <option value="ALL">Tüm Ödemeler & Cariler</option>
+              <option value="ONLY_CARI">📋 Sadece Cari Alımlar</option>
+              <option value="ONLY_PESIN">💳 Sadece Peşin Ödemeler</option>
+              {suppliers.map(s => (
+                <option key={s.id} value={s.id}>🚚 {s.name}</option>
+              ))}
             </select>
           </div>
         </div>
@@ -327,11 +371,26 @@ export default function ClientPage({
 
       {/* Gider Tablosu */}
       <div className="premium-card overflow-hidden bg-white">
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+        <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50">
           <h3 className="font-extrabold text-slate-900 uppercase tracking-wider text-sm flex items-center gap-2">
             <Calendar size={18} className="text-slate-500" />
             Gider Hareketleri Kaydı
           </h3>
+          {unitSummaryEntries.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-black text-slate-400 uppercase flex items-center gap-1 mr-1">
+                <Package size={12} /> Miktar Özeti:
+              </span>
+              {unitSummaryEntries.map(([unit, qty]) => (
+                <span
+                  key={unit}
+                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-100 text-xs font-extrabold"
+                >
+                  {new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 }).format(qty)} {unit}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="overflow-x-auto">
@@ -400,6 +459,12 @@ export default function ClientPage({
                             </p>
                           )}
                           <div className="flex flex-wrap gap-1.5 items-center">
+                            {expense.quantity && expense.unit && (
+                              <span className="text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-black border border-blue-200 whitespace-nowrap" title="Malzeme Miktarı">
+                                📦 {new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 }).format(expense.quantity)} {expense.unit}
+                                {expense.unitPrice ? ` × ${formatCurrency(expense.unitPrice)}` : ""}
+                              </span>
+                            )}
                             {expense.documentNo && (
                               <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-black border border-slate-200 whitespace-nowrap" title="Fiş/Belge No">
                                 🧾 {expense.documentNo}
@@ -414,15 +479,21 @@ export default function ClientPage({
                         </div>
                       </td>
                       <td className="p-4 whitespace-nowrap">
-                        <span className={`inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
-                          expense.paidBy === "ORTAK" || expense.account?.name?.toLowerCase().includes("ortak")
-                            ? "bg-amber-50 text-amber-800 border-amber-200" 
-                            : expense.paidBy === "ORTAK_KASA" 
-                            ? "bg-indigo-50 text-indigo-800 border-indigo-200" 
-                            : "bg-slate-100 text-slate-700 border-slate-200"
-                        }`}>
-                          {expense.account?.name ? `🏦 ${expense.account.name}` : (expense.paidBy === "ORTAK" ? `🤝 ${partnerName}` : expense.paidBy === "ORTAK_KASA" ? "🏦 Merkez TL Kasası" : "🏢 Firmamız")}
-                        </span>
+                        {expense.paidBy === "CARI" ? (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border bg-violet-50 text-violet-800 border-violet-200">
+                            📋 Cari: {expense.supplierRef?.name || expense.supplier || "Tedarikçi"}
+                          </span>
+                        ) : (
+                          <span className={`inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
+                            expense.paidBy === "ORTAK" || expense.account?.name?.toLowerCase().includes("ortak")
+                              ? "bg-amber-50 text-amber-800 border-amber-200" 
+                              : expense.paidBy === "ORTAK_KASA" 
+                              ? "bg-indigo-50 text-indigo-800 border-indigo-200" 
+                              : "bg-slate-100 text-slate-700 border-slate-200"
+                          }`}>
+                            {expense.account?.name ? `🏦 ${expense.account.name}` : (expense.paidBy === "ORTAK" ? `🤝 ${partnerName}` : expense.paidBy === "ORTAK_KASA" ? "🏦 Merkez TL Kasası" : "🏢 Firmamız")}
+                          </span>
+                        )}
                       </td>
                       <td className="p-4 font-black text-red-600 text-sm whitespace-nowrap">
                         -{formatCurrency(expense.amount)}
@@ -461,6 +532,7 @@ export default function ClientPage({
           categories={categories}
           sites={sites}
           accounts={accounts}
+          suppliers={suppliers}
           onClose={() => { setIsFormOpen(false); setEditingExpense(null); }}
           onSave={handleSave}
         />

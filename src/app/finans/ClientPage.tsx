@@ -20,9 +20,12 @@ import {
   FileText,
   Landmark,
   PiggyBank,
-  X
+  X,
+  ScrollText,
+  Clock,
+  RotateCcw
 } from "lucide-react";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatDate } from "@/lib/utils";
 import {
   ComposedChart,
   Bar,
@@ -35,20 +38,27 @@ import {
   ResponsiveContainer
 } from "recharts";
 import { createAccount, updateAccount, deleteAccount, createManualTransaction, transferMoney, deleteTransaction } from "@/app/actions/kasa";
+import { markCheckAsPaid, revertCheckToPending, deleteSupplierPayment } from "@/app/actions/supplier";
 
 export default function ClientPage({ 
   initialData, 
   initialAccounts = [], 
   initialSummary = null, 
-  initialTransactions = [] 
+  initialTransactions = [],
+  initialChecks = []
 }: { 
   initialData: any;
   initialAccounts?: any[];
   initialSummary?: any;
   initialTransactions?: any[];
+  initialChecks?: any[];
 }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"accounts" | "partners" | "transactions" | "transfer" | "forecast">("accounts");
+  const [activeTab, setActiveTab] = useState<"accounts" | "partners" | "checks" | "transactions" | "transfer" | "forecast">("accounts");
+  const [payingCheck, setPayingCheck] = useState<any | null>(null);
+  const [checkPayAccountId, setCheckPayAccountId] = useState("");
+  const [checkPayDate, setCheckPayDate] = useState(new Date().toISOString().split('T')[0]);
+  const [checkStatusFilter, setCheckStatusFilter] = useState<"BEKLEMEDE" | "ODENDI" | "ALL">("BEKLEMEDE");
   
   // Modals state
   const [showAddAccountModal, setShowAddAccountModal] = useState(false);
@@ -94,7 +104,13 @@ export default function ClientPage({
     );
   }
 
-  const { forecast, unallocatedDebt, monthlyStaffCost, currentCashBalance } = initialData;
+  const { forecast, unallocatedDebt, monthlyStaffCost, pendingChecksTotal = 0, currentCashBalance } = initialData;
+  const pendingChecksList = initialChecks.filter((c) => c.status === "BEKLEMEDE");
+  const filteredChecksList = initialChecks.filter((c) =>
+    checkStatusFilter === "ALL" ? true : c.status === checkStatusFilter
+  );
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
   const summary = initialSummary || { totalCashTL: 0, totalBankTL: 0, totalPartnerContribution: 0, totalLiquidTL: 0 };
 
   // Filtered accounts by type
@@ -118,12 +134,13 @@ export default function ClientPage({
   const chartData = forecast.map((f: any) => ({
     name: `${monthNames[f.month]} ${f.year}`,
     Gelir: f.income,
-    Gider: f.staffExpense + f.subcontractorExpense,
+    Gider: f.staffExpense + f.subcontractorExpense + (f.checkExpense || 0),
+    "Çek/Senet": f.checkExpense || 0,
     Fark: f.netCashFlow,
     "Kümülatif Kasa": f.cumulativeCash
   }));
 
-  const totalExpectedExpense = forecast.reduce((sum: number, f: any) => sum + f.staffExpense, 0);
+  const totalExpectedExpense = forecast.reduce((sum: number, f: any) => sum + f.staffExpense + (f.checkExpense || 0), 0);
   const negativeMonths = forecast.filter((f: any) => f.cumulativeCash < 0);
 
   // Handle Account Submit
@@ -365,6 +382,18 @@ export default function ClientPage({
         >
           <Users size={18} />
           Ortaklar Sermaye & Cari ({partnerAccounts.length})
+        </button>
+
+        <button
+          onClick={() => setActiveTab("checks")}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm transition-all whitespace-nowrap ${
+            activeTab === "checks" 
+              ? "bg-rose-600 text-white shadow-md shadow-rose-500/20" 
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <ScrollText size={18} />
+          Verilen Çekler ({pendingChecksList.length})
         </button>
 
         <button
@@ -941,6 +970,145 @@ export default function ClientPage({
         </div>
       )}
 
+      {/* SEKME 2.5: VERİLEN ÇEKLER & SENETLER */}
+      {activeTab === "checks" && (
+        <div className="space-y-5 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+                <ScrollText className="text-rose-600" />
+                Verilen Çekler &amp; Senetler (Bekleyen: {formatCurrency(pendingChecksTotal)})
+              </h3>
+              <p className="text-xs text-slate-500 font-medium">
+                Tedarikçilere verilen çek ve senetlerin vadesi geldiğinde buradan &quot;Ödendi&quot; diyerek ilgili bankadan düşebilirsiniz.
+              </p>
+            </div>
+            <select
+              value={checkStatusFilter}
+              onChange={(e) => setCheckStatusFilter(e.target.value as any)}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 w-fit"
+            >
+              <option value="BEKLEMEDE">⏳ Bekleyenler ({pendingChecksList.length})</option>
+              <option value="ODENDI">✅ Ödenenler</option>
+              <option value="ALL">Tüm Evraklar ({initialChecks.length})</option>
+            </select>
+          </div>
+
+          <div className="premium-card overflow-hidden bg-white">
+            {filteredChecksList.length === 0 ? (
+              <div className="p-12 text-center text-slate-400 font-bold">
+                Bu filtreye uygun çek veya senet kaydı bulunmamaktadır.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50/70">
+                      <th className="p-4 text-[10px] font-black text-slate-400 uppercase border-b border-slate-100">Vade Tarihi</th>
+                      <th className="p-4 text-[10px] font-black text-slate-400 uppercase border-b border-slate-100">Tedarikçi Cari</th>
+                      <th className="p-4 text-[10px] font-black text-slate-400 uppercase border-b border-slate-100">Evrak / Banka</th>
+                      <th className="p-4 text-[10px] font-black text-slate-400 uppercase border-b border-slate-100">Durum</th>
+                      <th className="p-4 text-[10px] font-black text-slate-400 uppercase border-b border-slate-100">Tutar</th>
+                      <th className="p-4 text-[10px] font-black text-slate-400 uppercase border-b border-slate-100 text-right">İşlem</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {filteredChecksList.map((check) => {
+                      const due = check.dueDate ? new Date(check.dueDate) : null;
+                      const daysLeft = due
+                        ? Math.ceil((due.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24))
+                        : null;
+                      const isOverdue = check.status === "BEKLEMEDE" && daysLeft !== null && daysLeft < 0;
+                      const isSoon = check.status === "BEKLEMEDE" && daysLeft !== null && daysLeft >= 0 && daysLeft <= 7;
+
+                      return (
+                        <tr key={check.id} className="hover:bg-slate-50/40">
+                          <td className="p-4 whitespace-nowrap">
+                            <div className="font-extrabold text-slate-900">
+                              {check.dueDate ? formatDate(check.dueDate) : "-"}
+                            </div>
+                            {check.status === "BEKLEMEDE" && daysLeft !== null && (
+                              <div className={`text-[11px] font-bold ${isOverdue ? "text-red-600" : isSoon ? "text-amber-600" : "text-slate-400"}`}>
+                                {isOverdue ? `${Math.abs(daysLeft)} gün gecikti!` : daysLeft === 0 ? "Vadesi BUGÜN!" : `${daysLeft} gün kaldı`}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-4 font-extrabold text-slate-800">{check.supplier?.name}</td>
+                          <td className="p-4">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-black mr-1.5">
+                              {check.paymentMethod === "SENET" ? "SENET" : "ÇEK"}
+                            </span>
+                            {check.checkNumber && <span className="font-bold text-slate-800 mr-1">#{check.checkNumber}</span>}
+                            {check.bankName && <span className="text-xs text-slate-500">({check.bankName})</span>}
+                          </td>
+                          <td className="p-4 whitespace-nowrap">
+                            {check.status === "ODENDI" ? (
+                              <div>
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black">
+                                  <CheckCircle2 size={13} /> ÖDENDİ
+                                </span>
+                                {check.account?.name && (
+                                  <div className="text-[11px] text-slate-500 mt-0.5">🏦 {check.account.name}</div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black border ${isOverdue ? "bg-red-50 text-red-700 border-red-200" : "bg-amber-50 text-amber-700 border-amber-200"}`}>
+                                <Clock size={13} /> {isOverdue ? "VADESİ GEÇTİ" : "BEKLEMEDE"}
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-4 font-black text-slate-900 whitespace-nowrap">{formatCurrency(check.amount)}</td>
+                          <td className="p-4 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-2">
+                              {check.status === "BEKLEMEDE" ? (
+                                <button
+                                  onClick={() => {
+                                    const defAcc = initialAccounts.find((a) => a.type === "BANKA") || initialAccounts[0];
+                                    setPayingCheck(check);
+                                    setCheckPayAccountId(defAcc?.id || "");
+                                    setCheckPayDate(new Date().toISOString().split("T")[0]);
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1"
+                                >
+                                  <CheckCircle2 size={14} /> Ödendi (Bankadan Düş)
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={async () => {
+                                    if (!confirm("Bu çeki tekrar beklemede durumuna alıp banka/kasa hareketini geri almak istiyor musunuz?")) return;
+                                    const res = await revertCheckToPending(check.id);
+                                    if (res.success) router.refresh();
+                                    else alert(res.error);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold flex items-center gap-1"
+                                >
+                                  <RotateCcw size={13} /> Geri Al
+                                </button>
+                              )}
+                              <button
+                                onClick={async () => {
+                                  if (!confirm("Bu çek/senet kaydını silmek istiyor musunuz?")) return;
+                                  const res = await deleteSupplierPayment(check.id);
+                                  if (res.success) router.refresh();
+                                  else alert(res.error);
+                                }}
+                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* SEKME 5: NAKİT AKIŞ PROJEKSİYONU */}
       {activeTab === "forecast" && (
         <div className="space-y-8 animate-in fade-in duration-200">
@@ -964,7 +1132,9 @@ export default function ClientPage({
                 </div>
               </div>
               <p className="text-2xl font-black text-slate-900 mt-3">{formatCurrency(totalExpectedExpense)}</p>
-              <p className="text-[10px] font-bold text-slate-400 mt-2">Personel Maaş & SGK (Aylık: {formatCurrency(monthlyStaffCost)})</p>
+              <p className="text-[10px] font-bold text-slate-400 mt-2">
+                Maaş &amp; SGK ({formatCurrency(monthlyStaffCost)}/ay) + Bekleyen Çekler ({formatCurrency(pendingChecksTotal)})
+              </p>
             </div>
 
             <div className="premium-card p-6 border-l-4 border-l-amber-500 bg-amber-50/30">
@@ -1026,11 +1196,97 @@ export default function ClientPage({
                   />
                   <Legend wrapperStyle={{ paddingTop: '20px' }} />
                   <Bar dataKey="Gelir" name="Beklenen Tahsilat" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={60} />
-                  <Bar dataKey="Gider" name="Sabit Giderler (Maaş)" fill="#ef4444" radius={[4, 4, 0, 0]} maxBarSize={60} />
+                  <Bar dataKey="Gider" name="Giderler (Maaş + Çek/Senet)" fill="#ef4444" radius={[4, 4, 0, 0]} maxBarSize={60} />
                   <Line type="monotone" dataKey="Kümülatif Kasa" name="Kümülatif Kasa" stroke="#3b82f6" strokeWidth={3} dot={{ r: 4, fill: '#3b82f6', strokeWidth: 2, stroke: 'white' }} activeDot={{ r: 6 }} />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ÇEK ÖDENDİ (BANKADAN DÜŞ) MODAL */}
+      {payingCheck && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-100">
+            <div className="p-5 border-b border-slate-100 bg-emerald-50/70 flex items-center justify-between">
+              <h3 className="font-black text-emerald-950 text-lg">Çeki Ödendi Olarak İşaretle</h3>
+              <button onClick={() => setPayingCheck(null)} className="p-1.5 text-slate-400 hover:text-slate-600">
+                <X size={18} />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setLoading(true);
+                const res = await markCheckAsPaid(payingCheck.id, checkPayAccountId, checkPayDate);
+                setLoading(false);
+                if (res.success) {
+                  setPayingCheck(null);
+                  setSuccessMsg("Çek ödendi olarak işaretlendi ve seçilen hesaptan düşüldü.");
+                  router.refresh();
+                } else {
+                  alert(res.error || "İşlem başarısız.");
+                }
+              }}
+              className="p-6 space-y-4"
+            >
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm">
+                <div className="font-black text-slate-900">{payingCheck.supplier?.name}</div>
+                <div className="text-xs text-slate-500 mt-0.5">
+                  {payingCheck.checkNumber ? `#${payingCheck.checkNumber} • ` : ""}
+                  Vade: {payingCheck.dueDate ? formatDate(payingCheck.dueDate) : "-"}
+                </div>
+                <div className="text-lg font-black text-emerald-700 mt-1">{formatCurrency(payingCheck.amount)}</div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-700 uppercase mb-1">
+                  Ödemenin Yapıldığı Banka / Kasa *
+                </label>
+                <select
+                  required
+                  value={checkPayAccountId}
+                  onChange={(e) => setCheckPayAccountId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-bold"
+                >
+                  <option value="">Hesap Seçin</option>
+                  {initialAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.type}) — {formatCurrency(a.currentBalance)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-700 uppercase mb-1">Ödeme Tarihi *</label>
+                <input
+                  type="date"
+                  required
+                  value={checkPayDate}
+                  onChange={(e) => setCheckPayDate(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPayingCheck(null)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 font-bold text-slate-600"
+                >
+                  Vazgeç
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                >
+                  {loading ? "İşleniyor..." : "Ödendi & Hesaptan Düş"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

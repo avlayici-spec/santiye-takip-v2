@@ -4,6 +4,7 @@ export type PermissionKey =
   | "santiyeler_goruntule" | "santiyeler_duzenle"
   | "projeler_goruntule" | "projeler_duzenle"
   | "giderler_goruntule" | "giderler_duzenle"
+  | "cariler_goruntule"  | "cariler_duzenle"
   | "taseron_goruntule"  | "taseron_duzenle" | "hakedis_onay"
   | "satislar_goruntule" | "satislar_duzenle"
   | "analiz_goruntule"
@@ -51,6 +52,15 @@ export const MODULES: ModuleDef[] = [
     hasEdit: true,
     viewKey: "giderler_goruntule",
     editKey: "giderler_duzenle",
+  },
+  {
+    key: "cariler",
+    label: "Cariler & Tedarikçiler",
+    href: "/cariler",
+    icon: "Truck",
+    hasEdit: true,
+    viewKey: "cariler_goruntule",
+    editKey: "cariler_duzenle",
   },
   {
     key: "taseron",

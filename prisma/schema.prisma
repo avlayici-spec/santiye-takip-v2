@@ -225,8 +225,15 @@ model Expense {
   documentNo        String?        // Fiş/Belge Numarası
   supplier          String?        // Kimden Alındığı (Satıcı/Firma/Kişi)
 
+  // Tedarikçi Carisi ve Miktar Takibi
+  supplierId        String?
+  supplierRef       Supplier?      @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  quantity          Float?         // Miktar (Örn: 120)
+  unit              String?        // Birim (Örn: m³, Ton, Adet, m², kg, Paket, Sefer)
+  unitPrice         Float?         // Birim Fiyat
+
   // Ödemeyi Yapan Taraf
-  paidBy            String         @default("BIZ") // BIZ, ORTAK, ORTAK_KASA
+  paidBy            String         @default("BIZ") // BIZ, ORTAK, ORTAK_KASA, CARI
   accountId         String?
   account           Account?       @relation(fields: [accountId], references: [id], onDelete: SetNull)
   transaction       Transaction?
@@ -240,6 +247,7 @@ model Expense {
   @@index([date])
   @@index([accountId])
   @@index([categoryId])
+  @@index([supplierId])
 }
 
 // ----------------------------------------------------------------------------
@@ -441,6 +449,7 @@ model Account {
   transactions      Transaction[]
   expenses          Expense[]
   paymentPlans      PaymentPlan[]
+  supplierPayments  SupplierPayment[]
   
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
@@ -457,13 +466,16 @@ model Transaction {
   amount            Float          // İşlem tutarı
   date              DateTime       @default(now())
   description       String?
-  category          String?        // DAIRE_SATISI, SANTIYE_GIDERI, MAAS_ODEMESI, TASERON_ODEMESI, DIGER_GELIR, SERMAYE_EKLEMESI, TRANSFER
+  category          String?        // DAIRE_SATISI, SANTIYE_GIDERI, MAAS_ODEMESI, TASERON_ODEMESI, CARI_ODEME, DIGER_GELIR, SERMAYE_EKLEMESI, TRANSFER
   
   expenseId         String?        @unique
   expense           Expense?       @relation(fields: [expenseId], references: [id], onDelete: SetNull)
   
   paymentPlanId     String?
   paymentPlan       PaymentPlan?   @relation(fields: [paymentPlanId], references: [id], onDelete: SetNull)
+
+  supplierPaymentId String?        @unique
+  supplierPayment   SupplierPayment? @relation(fields: [supplierPaymentId], references: [id], onDelete: SetNull)
   
   transferPairId    String?        // Transferdeki karşı hareket ID'si
   
@@ -474,4 +486,61 @@ model Transaction {
   @@index([date])
   @@index([type])
   @@index([paymentPlanId])
+}
+
+// ----------------------------------------------------------------------------
+// 9. TEDARİKÇİ CARİ HESAPLARI VE ÇEK / SENET YÖNETİMİ
+// ----------------------------------------------------------------------------
+model Supplier {
+  id              String            @id @default(cuid())
+  name            String            // Firma Adı (Örn: Yılmazlar Beton, Öz Demir Çelik)
+  category        String?           // Demir, Beton, Kereste, Hırdavat, Elektrik, Mekanik vb.
+  contactPerson   String?           // Yetkili Kişi
+  phone           String?
+  email           String?
+  taxOffice       String?
+  taxNo           String?
+  address         String?
+  notes           String?
+  openingBalance  Float             @default(0) // + Biz Alacaklıyız (Avans), - Biz Borçluyuz
+  isActive        Boolean           @default(true)
+
+  expenses        Expense[]
+  payments        SupplierPayment[]
+
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([isActive, name])
+}
+
+model SupplierPayment {
+  id              String       @id @default(cuid())
+  supplierId      String
+  supplier        Supplier     @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+
+  amount          Float
+  date            DateTime     @default(now()) // Ödeme veya çekin veriliş tarihi
+  paymentMethod   String       @default("NAKIT") // NAKIT, HAVALE, ORTAK, CEK, SENET
+  description     String?
+
+  accountId       String?
+  account         Account?     @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  // Çek / Senet Bilgileri
+  checkNumber     String?      // Çek / Senet No
+  bankName        String?      // Banka Adı
+  dueDate         DateTime?    // Vade Tarihi
+  status          String       @default("ODENDI") // ODENDI, BEKLEMEDE, IPTAL
+  paidDate        DateTime?    // Çekin bankadan fiilen ödendiği tarih
+
+  transaction     Transaction?
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([supplierId])
+  @@index([paymentMethod, status])
+  @@index([dueDate])
+  @@index([accountId])
 }
